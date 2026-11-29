@@ -48,6 +48,10 @@
           <div class="console">
             <div class="scene-toolbar">
               <button id="explore" type="button" aria-pressed="false" aria-controls="scene">Tự khám phá</button>
+              <div class="skill-controls">
+                <select id="skill-agent" aria-label="Chọn agent để thử kỹ năng"></select>
+                <button id="preview-skill" type="button" aria-controls="scene">Thử kỹ năng</button>
+              </div>
             </div>
             <div class="scene-wrap">
               <canvas id="scene" tabindex="0" aria-label="Sân ga và toa tàu NIGHT LINE 3D" aria-describedby="scene-help"></canvas>
@@ -56,6 +60,7 @@
                 <b id="scene-action">Ga số 09</b>
                 <span id="scene-target"></span>
               </div>
+              <div class="scene-hud skill-hud" aria-hidden="true"><span id="skill-name"></span><b id="skill-title"></b></div>
               <div class="scene-hud explore-hud" aria-hidden="true"><span>KITSU</span><b>Tự khám phá</b></div>
               <p id="scene-fallback" hidden>WebGL 2 không khả dụng trên thiết bị này. Bạn vẫn có thể phát nhật ký phi vụ.</p>
             </div>

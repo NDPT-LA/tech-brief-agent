@@ -53,6 +53,7 @@ export class TrainScene {
   private stationCursor = 0;
   private cursor = 0;
   private playing = false;
+  private live = false; // events arrive while the run happens: wait for more instead of stopping
   private visible = true;
   private last = 0;
   private clock = 0;
@@ -84,14 +85,36 @@ export class TrainScene {
 
   get isPlaying() { return this.playing; }
   get isExploring() { return this.view?.exploring ?? false; }
-  get finished() { return this.cursor >= this.events.length && !this.beat; }
+  get finished() { return !this.live && this.cursor >= this.events.length && !this.beat; }
+  get isLive() { return this.live; }
 
   load(events: HeistEvent[]) {
+    this.live = false;
     this.events = events;
     this.reset();
   }
 
+  /** Live mode: the scene starts empty and plays each event as `append` delivers it. */
+  startLive() {
+    this.load([]);
+    this.live = true;
+    this.playing = true;
+    this.report();
+  }
+
+  append(event: HeistEvent) {
+    this.events.push(event);
+    this.report();
+  }
+
+  /** The run is over: play what is queued, then stop as a replay would. */
+  endLive() {
+    this.live = false;
+    this.report();
+  }
+
   reset() {
+    this.view?.clearPreview();
     this.playing = false;
     this.cursor = this.stationCursor = 0;
     this.beat = null;
@@ -111,6 +134,12 @@ export class TrainScene {
     this.view.setExplore(enabled);
   }
 
+  previewSkill(id: CrewId) {
+    if (!this.hasContext || !this.view) return;
+    this.pause();
+    this.view.previewSkill(id);
+  }
+
   play() {
     if (this.finished) return;
     this.setExplore(false);
@@ -124,11 +153,14 @@ export class TrainScene {
   }
 
   skip() {
-    while (!this.finished) {
+    this.view?.clearPreview();
+    // play out what has arrived; live, the scene then keeps waiting for the next event
+    while (this.beat || this.cursor < this.events.length) {
       if (this.beat) this.settle();
       else this.beat = this.start(this.events[this.cursor++]);
     }
-    this.pause();
+    if (this.live) this.report();
+    else this.pause();
   }
 
   private report() {
@@ -294,7 +326,9 @@ export class TrainScene {
     if (this.playing || this.isExploring) this.clock += dt;
     if (this.playing && (this.visible || !this.hasContext)) {
       if (this.beat) {
-        this.beat.elapsed += dt * this.speed;
+        // live: when events arrive faster than they play (a scout casing many targets at once), catch up
+        const backlog = this.live ? this.events.length - this.cursor : 0;
+        this.beat.elapsed += dt * this.speed * (backlog > 12 ? 4 : backlog > 4 ? 2 : 1);
         if (this.beat.elapsed >= this.beat.duration) this.settle();
       }
       if (!this.beat && this.cursor < this.events.length) {

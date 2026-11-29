@@ -174,6 +174,8 @@ select:disabled, button:disabled { opacity: .56; cursor: default; }
 .playback-state[data-mode="playing"] { color: var(--cyan); }
 .playback-state[data-mode="playing"] i { animation: signal 1.7s ease-in-out infinite; }
 .playback-state[data-mode="finished"] { color: var(--pink); }
+.playback-state[data-mode="live"] { color: #ff4d6d; }
+.playback-state[data-mode="live"] i { background: #ff4d6d; box-shadow: 0 0 10px #ff4d6d; animation: signal 1.1s ease-in-out infinite; }
 @keyframes signal { 50% { box-shadow: 0 0 10px currentColor; opacity: .66; } }
 .console, .journal, .crew-panel, .board {
   background: var(--panel);
@@ -406,7 +408,7 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, #b481f2, var(--
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-  .playback-state[data-mode="playing"] i { animation: none; }
+  .playback-state[data-mode="playing"] i, .playback-state[data-mode="live"] i { animation: none; }
 }
 
 .source-tier, .audit-status { color: var(--muted); font-size: 11px; }
@@ -420,3 +422,11 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, #b481f2, var(--
 @media (min-width: 1040px) {
   .crew { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+
+.scene-toolbar { flex-wrap: wrap; justify-content: space-between; align-items: center; }
+.skill-controls { display: flex; gap: 5px; align-items: center; }
+.skill-controls select { min-height: 34px; padding: 4px 6px; }
+.scene-hud.skill-hud { display: none; }
+[data-skill-preview] > .scene-hud { display: none; }
+[data-skill-preview] > .scene-hud.skill-hud { display: flex; }
+#skill-name { color: var(--cyan); font: 700 10px var(--mono); letter-spacing: .08em; }

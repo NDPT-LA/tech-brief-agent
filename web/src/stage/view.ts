@@ -1,6 +1,6 @@
 import * as T from "three";
-import { CREW_IDS, type CrewId } from "../crew";
-import { clamp } from "../choreography";
+import { CREW_IDS, CREW_INFO, type CrewId } from "../crew";
+import { SIGNATURE_SKILLS, clamp } from "../choreography";
 import type { HeistEvent } from "../types";
 import { buildChibi, poseRig } from "./chibi";
 import { buildCrowd } from "./crowd";
@@ -16,7 +16,7 @@ export interface StageActor {
 }
 
 export interface StageBeat {
-  event: HeistEvent;
+  event: Pick<HeistEvent, "action" | "ok" | "to">;
   actor: StageActor;
   position: T.Vector3;
   target: T.Vector3;
@@ -45,6 +45,7 @@ export class StageView {
   private actors = new Map(CREW_IDS.map(id => [id, buildChibi(id)]));
   private explorer = buildChibi("kitsu");
   private effects = new StageEffects(this.scene);
+  private accentLight = new T.PointLight("#dcf4ff", 0, 6.8, 2);
   private cursor = part(this.scene, new T.TorusGeometry(.32, .025, 8, 28), glow("#b0fff2"), 0, .049, 0);
   private focus = new T.Vector3(0, .99, -1.12);
   private desiredFocus = new T.Vector3();
@@ -57,6 +58,7 @@ export class StageView {
   private zoom = 1;
   private stride = 0;
   private ambientTime = 0;
+  private preview: { beat: StageBeat; elapsed: number } | null = null;
   private keysHeld = new Set<string>();
   private goal = false;
   private pointer: { x: number; y: number; moved: boolean } | undefined;
@@ -71,6 +73,7 @@ export class StageView {
     this.updateWorld = buildWorld(this.scene);
     this.updateCrowd = buildCrowd(this.scene);
     for (const rig of this.actors.values()) this.scene.add(rig.root);
+    this.scene.add(this.accentLight);
     this.explorer.root.position.set(-6.8, 0, 3.1);
     this.explorer.root.visible = false;
     this.scene.add(this.explorer.root);
@@ -82,6 +85,7 @@ export class StageView {
     canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
       this.running = false;
+      this.clearPreview();
       unavailable(true);
     });
     canvas.addEventListener("webglcontextrestored", () => {
@@ -102,7 +106,29 @@ export class StageView {
     this.renderer.setSize(w, h, false);
   }
 
+  previewSkill(id: CrewId) {
+    if (!this.running) return;
+    this.setExplore(false);
+    const position = new T.Vector3(-2, 0, 4.1);
+    const heading = .52;
+    this.preview = {
+      elapsed: 0,
+      beat: {
+        event: { action: SIGNATURE_SKILLS[id].action, ok: true },
+        actor: { id, position, heading, joined: true },
+        position, heading, target: new T.Vector3(-1.35, 0, 5.1), p: 0, gait: 0, pace: 0,
+      },
+    };
+    this.canvas.parentElement?.setAttribute("data-skill-preview", "");
+  }
+
+  clearPreview() {
+    this.preview = null;
+    this.canvas.parentElement?.removeAttribute("data-skill-preview");
+  }
+
   setExplore(enabled: boolean) {
+    this.clearPreview();
     this.exploring = enabled;
     this.keysHeld.clear();
     this.goal = false;
@@ -187,17 +213,26 @@ export class StageView {
 
   render(actors: Iterable<StageActor>, beat: StageBeat | null, dt: number, clock: number, reduced: boolean, showAll: boolean) {
     if (!this.running) return;
+    if (this.preview) {
+      this.preview.elapsed += dt;
+      const duration = 3.35;
+      if (this.preview.elapsed >= duration) this.clearPreview();
+      else {
+        beat = this.preview.beat;
+        beat.p = reduced ? .60 : clamp(this.preview.elapsed / duration);
+      }
+    }
     if (!reduced) this.ambientTime += dt;
     this.updateWorld(reduced ? 0 : this.ambientTime);
     this.updateCrowd(reduced ? 0 : this.ambientTime);
     for (const actor of actors) {
       const rig = this.actors.get(actor.id)!;
-      const active = beat?.actor === actor;
+      const active = beat?.actor.id === actor.id ? beat : null;
       const receiving = beat?.event.action === "message" && beat.event.to === actor.id;
-      rig.root.visible = (actor.joined || showAll || this.exploring || receiving) && !(this.exploring && actor.id === "kitsu");
+      rig.root.visible = (active || actor.joined || showAll || this.exploring || receiving) && !(this.exploring && actor.id === "kitsu");
       if (!rig.root.visible) continue;
-      rig.root.position.copy(active ? beat.position : actor.position);
-      rig.heading.rotation.y = active ? beat.heading : actor.heading;
+      rig.root.position.copy(active ? active.position : actor.position);
+      rig.heading.rotation.y = active ? active.heading : actor.heading;
       const bias = (CREW_IDS.indexOf(actor.id) % 3 - 1) * .85;
       const patrol = this.exploring && !reduced && (actor.id === "riot" || actor.id === "wire");
       const phase = clock * .82 + bias;
@@ -207,8 +242,8 @@ export class StageView {
         rig.root.position.z += .52 * Math.cos(phase);
         rig.heading.rotation.y = Math.atan2(drift * 1.25, -.52 * Math.sin(phase));
       }
-      poseRig(rig, actor.id, reduced ? 0 : clock + bias, active ? beat.gait : patrol ? clock * 6 : 0,
-        active ? beat.pace : patrol ? .48 : 0, active ? beat.event.action : undefined, active ? beat.p : 0);
+      poseRig(rig, actor.id, reduced ? 0 : clock + bias, active ? active.gait : patrol ? clock * 6 : 0,
+        active ? active.pace : patrol ? .48 : 0, active ? active.event.action : undefined, active ? active.p : 0);
     }
 
     this.explorer.root.visible = this.exploring;
@@ -217,6 +252,13 @@ export class StageView {
     if (beat && !this.exploring) {
       this.effects.update(beat.event, beat.actor.id, beat.position, beat.target, beat.heading, beat.p);
     } else this.effects.hide();
+
+    this.accentLight.intensity = 0;
+    if (beat && !this.exploring) {
+      this.accentLight.position.set(beat.position.x - 1.22, 2.9, beat.position.z + 1.72);
+      this.accentLight.color.set(CREW_INFO[beat.actor.id].color);
+      this.accentLight.intensity = 8 + 5 * Math.sin(beat.p * Math.PI);
+    }
 
     const narrow = this.camera.aspect < 1.55;
     let distance = narrow ? 29 : 27;
@@ -234,8 +276,13 @@ export class StageView {
         + (exchange ? beat.position.distanceTo(beat.target) * .67 : 0);
       angle = beat.target.z < -2.5 ? -.52 : .26;
       pitch = .47;
+      if (this.preview) {
+        distance = narrow ? 5.35 : 5.6;
+        angle = -.02;
+        pitch = .23;
+      }
     } else this.desiredFocus.set(0, 0, -1.0);
-    this.desiredFocus.y = this.exploring || beat ? 1.06 : .85;
+    this.desiredFocus.y = this.preview ? 1.24 : this.exploring || beat ? 1.06 : .85;
 
     const smooth = reduced ? 1 : 1 - Math.exp(-dt * 5.4);
     this.focus.lerp(this.desiredFocus, smooth);

@@ -1,13 +1,18 @@
 import * as T from "three";
 import { CREW_INFO, type CrewId } from "../crew";
+import { ease } from "../choreography";
+import { dress, LOOKS } from "./wardrobe";
+import { tailoredArm, tailoredLeg } from "./tailoring";
+import { shapeHair } from "./hair";
+import { buildGear } from "./gear";
 import type { Action } from "../types";
-import { batchRigidMeshes, box, glow, metal, orb, part } from "./meshes";
+import { batchRigidMeshes, box, glow, inkOutlines, orb, part, toon as metal } from "./meshes";
+import { facePatch, paintFace, type Face, type FaceKind } from "./face";
 
 const fabric = metal("#22233b");
 const boot = metal("#141629");
 const black = metal("#14142a");
 const silver = metal("#d7deef");
-const white = glow("#fff3fd");
 const shadowCanvas = document.createElement("canvas");
 shadowCanvas.width = shadowCanvas.height = 48;
 const shadowPaint = shadowCanvas.getContext("2d")!;
@@ -29,6 +34,8 @@ export interface Rig {
   body: T.Group;
   head: T.Group;
   eyes: T.Group;
+  gear?: T.Group;
+  face?: Face;
   arms: Pair<Limb>;
   legs: Pair<Limb>;
 }
@@ -38,6 +45,49 @@ const FACE: Record<CrewId, string> = {
   riot: "#ba7771", wire: "#c89473", moth: "#d497ae", vega: "#e5a08f", noir: "#8d574c",
 };
 
+// Lower-face shape and expression are independent of the chibi head proportions.
+const expressions = {
+  kitsu: { jaw: .65, cheek: .035, brow: -.14, gaze: .93, smile: .16 },
+  doc: { jaw: .88, cheek: .022, brow: .14, gaze: .76, smile: .05 },
+  patch: { jaw: .79, cheek: .06, brow: -.15, gaze: 1.02, smile: .23 },
+  ghost: { jaw: .80, cheek: .015, brow: -.13, gaze: .86, smile: 0 },
+  lens: { jaw: .67, cheek: .028, brow: .05, gaze: 1.05, smile: .08 },
+  riot: { jaw: .74, cheek: .056, brow: -.23, gaze: .90, smile: .29 },
+  wire: { jaw: .70, cheek: .015, brow: -.08, gaze: .76, smile: .07 },
+  moth: { jaw: .62, cheek: .036, brow: .14, gaze: .88, smile: .14 },
+  vega: { jaw: .83, cheek: .04, brow: -.23, gaze: .76, smile: .04 },
+  noir: { jaw: .85, cheek: .024, brow: .11, gaze: .81, smile: -.06 },
+} as const;
+
+const faces = new Map<CrewId, T.SphereGeometry>();
+
+function sculptFace(id: CrewId) {
+  const existing = faces.get(id);
+  if (existing) return existing;
+  const geometry = new T.SphereGeometry(1, 32, 24);
+  sculpt(geometry, id);
+  faces.set(id, geometry);
+  return geometry;
+}
+
+// The jaw and cheek shaping of a member's face, applied to the head and to the face painted on it.
+function sculpt(geometry: T.BufferGeometry, id: CrewId) {
+  const { jaw, cheek } = expressions[id];
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const chin = ease((-y - .28) / .65);
+    const cheekbone = Math.exp(-((y + .12) ** 2) / .072);
+    const outline = 1 - (1 - jaw) * .45 * chin + cheek * cheekbone;
+    position.setXYZ(i, position.getX(i) * outline, y + chin * .039, z * (1 + .042 * chin));
+  }
+  geometry.computeVertexNormals();
+}
+
+const BLUSH: Partial<Record<CrewId, number>> = { kitsu: .85, patch: .8, moth: .8, lens: .55, riot: .5 };
+const ROUND_EYES = new Set<CrewId>(["doc", "lens", "patch", "moth"]);
+
 interface Appearance {
   coat: string;
   skin: string;
@@ -45,14 +95,9 @@ interface Appearance {
   style?: "beanie" | "curls" | "cap";
 }
 
-const jacketColors: Record<CrewId, string> = {
-  kitsu: "#9a245b", doc: "#a15b34", patch: "#407a54", ghost: "#1e4677", lens: "#526696",
-  riot: "#a34c38", wire: "#34586c", moth: "#684799", vega: "#992f46", noir: "#665d74",
-};
-
 export function buildChibi(id: CrewId) {
   return buildCharacter(id, {
-    coat: jacketColors[id], skin: FACE[id],
+    coat: LOOKS[id].coat, skin: FACE[id],
     hair: id === "doc" || id === "lens" ? "#c8ccdc" : ["ghost", "wire", "vega", "noir"].includes(id) ? "#222039" : CREW_INFO[id].color,
   }, id);
 }
@@ -62,16 +107,19 @@ export function buildCivilian(name: string, appearance: Appearance) {
 }
 
 function buildCharacter(name: string, look: Appearance, id?: CrewId): Rig {
+  const design = id ? LOOKS[id] : undefined;
+  const shoe = design ? metal(design.boots, .46) : boot;
   const signal = id ? CREW_INFO[id].color : look.coat;
   const accent = metal(look.coat, .58);
   const trim = metal(new T.Color(look.coat).lerp(new T.Color("#f0ddff"), .28), .43);
   const pulse = id ? glow(signal) : trim;
   const skin = metal(look.skin, .77);
   const cheek = metal(new T.Color(look.skin).lerp(new T.Color("#e97896"), .37), .8);
-  const hair = metal(look.hair, .54);
-  const hairLight = metal(new T.Color(look.hair).lerp(new T.Color("#dab0cf"), .18), .51);
+  const hair = metal(look.hair);
+  const hairLight = metal(new T.Color(look.hair).lerp(new T.Color("#ffffff"), new T.Color(look.hair).getHSL({ h: 0, s: 0, l: 0 }).l < .3 ? .2 : .32));
   const root = new T.Group();
   root.name = name;
+  if (design) root.scale.set(1, design.height, 1);
   const shadow = part(root, new T.PlaneGeometry(1.66, 1.4), shadowMaterial, 0, .018, .015);
   shadow.rotation.x = -Math.PI / 2;
 
@@ -79,50 +127,47 @@ function buildCharacter(name: string, look: Appearance, id?: CrewId): Rig {
   const body = new T.Group();
   root.add(heading);
   heading.add(body);
-  box(body, accent, 0, 1.055, 0, .76, .68, .55, true);
-  box(body, fabric, 0, .72, 0, .665, .22, .52, true);
-  box(body, fabric, 0, 1.047, .25, .23, .61, .095, true);
-  box(body, silver, 0, .98, .306, .032, .29, .022, true);
-  box(body, trim, -.231, 1.08, .284, .137, .079, .034, true);
-  box(body, pulse, -.23, 1.095, .303, .087, .029, .015, true);
-  box(body, trim, 0, .79, .287, .117, .072, .038, true);
-  for (const side of [-1, 1]) {
-    box(body, trim, .210 * side, 1.27, .244, .123, .24, .069, true).rotation.z = -.39 * side;
-    box(body, accent, .34 * side, 1.19, .089, .166, .30, .40, true);
-  }
-  if (id) {
-    box(body, fabric, 0, 1.035, -.337, .52, .48, .21, true);
-    box(body, trim, 0, 1.04, -.447, .34, .32, .041, true);
-    box(body, pulse, 0, 1.10, -.473, .20, .038, .018, true);
-  }
-  if (id === "doc" || id === "moth" || id === "vega" || id === "wire" || id === "noir") {
-    box(body, accent, -.24, .77, -.03, .22, .66, .59, true).rotation.z = -.10;
-    box(body, accent, .24, .77, -.03, .22, .66, .59, true).rotation.z = .10;
+  if (design) dress(body, design, accent, signal);
+  else {
+    orb(body, accent, 0, 1.055, 0, .385, .34, .28);
+    box(body, fabric, 0, .72, 0, .665, .22, .52, true);
+    box(body, fabric, 0, 1.047, .25, .23, .61, .095, true);
+    box(body, silver, 0, .98, .306, .032, .29, .022, true);
+    box(body, trim, -.231, 1.08, .284, .137, .079, .034, true);
+    box(body, pulse, -.23, 1.095, .303, .087, .029, .015, true);
+    box(body, trim, 0, .79, .287, .117, .072, .038, true);
+    for (const side of [-1, 1]) {
+      box(body, trim, .210 * side, 1.27, .244, .123, .24, .069, true).rotation.z = -.39 * side;
+      box(body, accent, .34 * side, 1.19, .089, .166, .30, .40, true);
+    }
   }
 
   const head = new T.Group();
-  head.position.set(0, 1.69, .045);
+  head.position.set(0, design ? 1.50 : 1.69, .045);
   body.add(head);
+  if (design) head.scale.set(1.29 * design.face, 1.21 / Math.sqrt(design.face), 1.11);
   orb(head, hair, 0, .075, -.055, .57, .506, .468);
-  orb(head, skin, 0, -.033, .091, .477, .436, .387);
-  const iris = metal(id ? new T.Color(signal).multiplyScalar(.53) : "#614262");
-  const eyes = new T.Group();
+  const expression = id ? expressions[id] : undefined;
+  if (id) part(head, sculptFace(id), skin, 0, -.033, .091, .477, .436, .387);
+  else orb(head, skin, 0, -.033, .091, .477, .436, .387);
+  const eyes = new T.Group(); // kept for accessories that move with the gaze
   eyes.position.y = -.058;
   head.add(eyes);
   for (const side of [-1, 1]) {
     orb(head, skin, side * .463, -.060, .072, .083, .113, .08);
     orb(head, cheek, side * .496, -.07, .127, .025, .058, .020);
-    orb(eyes, black, side * .177, .021, .438, .095, .126, .044);
-    orb(eyes, iris, side * .177, -.017, .466, .060, .076, .020);
-    orb(eyes, white, side * .177 - .025, .060, .48, .024);
-    orb(eyes, white, side * .177 + .022, -.017, .48, .010);
-    orb(head, cheek, side * .29, -.16, .41, .068, .033, .033);
-    box(head, hair, side * .173, .119, .434, .156, .039, .027, true).rotation.z = side * -.13;
   }
-  orb(head, skin, 0, -.134, .467, .055, .041, .037);
-  const mouth = orb(head, metal("#682c44"), .014, -.225, .434, .058, .023, .021);
-  mouth.rotation.z = -.11;
-  if (id !== "ghost" && id !== "patch" && id !== "riot" && !look.style) {
+  // the painted face: eyes, brows, mouth and blush on a patch that follows the sculpt
+  const face = paintFace({
+    iris: id ? signal : "#6a4a72", skin: look.skin,
+    tilt: design?.eye ?? 0, gaze: expression?.gaze ?? 1, brow: expression?.brow ?? -.1,
+    smile: expression?.smile ?? .08, blush: id ? BLUSH[id] ?? .3 : .3,
+    eyes: id !== "ghost", round: id ? ROUND_EYES.has(id) : true,
+  }, id ? facePatch(id, geometry => sculpt(geometry, id)) : facePatch("plain"));
+  face.mesh.position.set(0, -.033, .091);
+  face.mesh.scale.set(.477, .436, .387);
+  head.add(face.mesh);
+  if (!id && !look.style) {
     orb(head, hairLight, -.227, .272, .267, .233, .145, .183).rotation.z = .38;
   }
 
@@ -134,30 +179,28 @@ function buildCharacter(name: string, look: Appearance, id?: CrewId): Rig {
         orb(head, fabric, side * .512, -.026, .064, .106, .154, .126);
         orb(head, pulse, side * .537, -.026, .123, .063);
       }
-      orb(head, hair, .22, .22, .32, .285, .177, .177).rotation.z = -.51;
-      orb(head, hairLight, .259, .252, .393, .213, .075, .079).rotation.z = -.62;
       for (const side of [-1, 1]) {
-        orb(head, hair, .456 * side, .012, -.052, .125, .376, .211);
         part(head, new T.ConeGeometry(.075, .183, 3), glow("#ffc2e4"), side * .353, .518, .064).rotation.z = -.19 * side;
       }
       break;
     case "doc":
       for (const side of [-1, 1]) {
         orb(head, silver, side * .175, -.212, .412, .197, .064, .06).rotation.z = side * .19;
-        box(head, pulse, side * .183, -.026, .468, .23, .094, .038, true);
+        box(head, fabric, side * .183, -.025, .471, .252, .118, .050, true);
+        box(head, pulse, side * .183, -.025, .500, .203, .067, .017, true);
       }
-      orb(head, hair, -.20, .39, .142, .34, .173, .232).rotation.z = .35;
       break;
     case "patch":
-      for (let n = 0; n < 4; n++) {
-        orb(head, hair, -.24 + n * .16, .36 + Math.sin(n) * .075, .21, .175, .176, .26).rotation.x = -.28;
-      }
       box(head, fabric, -.48, -.11, .13, .096, .220, .24, true);
       break;
     case "ghost":
       orb(head, black, 0, -.059, -.07, .59, .51, .47);
-      box(head, black, 0, -.026, .436, .804, .297, .124, true);
-      box(head, pulse, 0, -.018, .505, .658, .094, .030, true);
+      orb(head, metal("#212342", .25), 0, -.025, .352, .438, .209, .169);
+      for (const side of [-1, 1]) {
+        box(head, pulse, side * .15, -.014, .510, .24, .055, .023, true).rotation.z = -.18 * side;
+        orb(head, pulse, side * .411, -.042, .409, .039, .048, .036);
+      }
+      orb(head, trim, -.109, .085, .502, .153, .018, .014).rotation.z = .13;
       break;
     case "lens":
       for (const side of [-1, 1]) {
@@ -165,21 +208,13 @@ function buildCharacter(name: string, look: Appearance, id?: CrewId): Rig {
         orb(head, pulse, side * .186, .068, .504, .103, .101, .049);
         orb(head, glow("#263d80"), side * .186, .068, .536, .053);
       }
-      orb(head, silver, -.16, .42, .115, .29, .14, .22);
-      break;
-    case "riot":
-      for (let n = 0; n < 4; n++) orb(head, hair, .12 + n * .08, .385 - n * .017, .204, .23, .17, .24).rotation.z = -.63;
-      box(head, pulse, -.407, -.008, .336, .08, .053, .032, true);
       break;
     case "wire":
       orb(head, fabric, -.52, -.035, .073, .11, .151, .126);
       box(head, pulse, -.38, -.111, .42, .235, .035, .043, true).rotation.z = -.33;
-      orb(head, black, -.117, .295, .266, .34, .18, .259).rotation.z = .32;
       break;
     case "moth":
-      for (let n = 0; n < 4; n++) orb(head, hair, -.42 - Math.sin(n) * .071, .079 - n * .155, -.09, .145);
       for (const side of [-1, 1]) orb(head, pulse, .168 * side, .25, .33, .118, .1, .075);
-      orb(head, hair, .19, .208, .31, .28, .176, .127).rotation.z = -.54;
       break;
     case "noir":
       orb(head, trim, 0, .36, -.062, .398, .24, .362);
@@ -193,10 +228,10 @@ function buildCharacter(name: string, look: Appearance, id?: CrewId): Rig {
       for (const side of [-1, 1]) {
         box(body, accent, side * .324, 1.319, -.057, .17, .34, .42, true).rotation.z = side * -.39;
       }
-      orb(head, black, .148, .273, .333, .37, .184, .20).rotation.z = -.36;
-      box(head, pulse, -.366, -.16, .413, .075, .034, .034, true);
       break;
   }
+
+  if (id) shapeHair(head, id, hair, hairLight);
 
   if (look.style === "beanie") {
     orb(head, accent, 0, .274, -.07, .551, .331, .449);
@@ -215,15 +250,12 @@ function buildCharacter(name: string, look: Appearance, id?: CrewId): Rig {
 
   const arms = [-1, 1].map(side => {
     const upper = new T.Group();
-    upper.position.set(side * .43, 1.24, -.008);
+    upper.position.set(side * .43 * (design?.shoulder ?? 1), 1.24, -.008);
     body.add(upper);
-    orb(upper, accent, 0, -.114, 0, .159, .215, .151);
     const lower = new T.Group();
     lower.position.y = -.244;
     upper.add(lower);
-    box(lower, accent, 0, -.105, 0, .228, .238, .227, true);
-    box(lower, trim, 0, -.175, .025, .218, .07, .223, true);
-    orb(lower, id === "patch" ? trim : skin, 0, -.242, .018, .109, .113, .105);
+    tailoredArm(upper, lower, accent, trim, id === "patch" ? trim : skin, side);
     return { upper, lower };
   }) as Pair<Limb>;
 
@@ -231,24 +263,32 @@ function buildCharacter(name: string, look: Appearance, id?: CrewId): Rig {
     const upper = new T.Group();
     upper.position.set(side * .205, .68, 0);
     body.add(upper);
-    box(upper, fabric, 0, -.152, 0, .29, .312, .33, true);
     const lower = new T.Group();
     lower.position.y = -.288;
     upper.add(lower);
-    box(lower, boot, 0, -.126, .038, .29, .246, .34, true);
-    box(lower, boot, 0, -.289, .12, .31, .195, .49, true);
-    box(lower, fabric, 0, -.350, .136, .323, .063, .466, true);
-    box(lower, trim, 0, -.324, .154, .306, .031, .354, true);
-    box(lower, silver, 0, -.221, .244, .122, .047, .093, true);
+    tailoredLeg(upper, lower, fabric, shoe, trim, pulse);
     return { upper, lower };
   }) as Pair<Limb>;
 
+  const gear = id ? buildGear(id, signal) : undefined;
+  if (gear) body.add(gear);
+  if (design) {
+    // Scale the outfit and joint hierarchies together, keeping the sole near y=0.
+    for (const piece of body.children) {
+      if (piece === head) continue;
+      piece.position.x *= .92;
+      piece.position.y *= .82;
+      piece.scale.x *= .92;
+      piece.scale.y *= .82;
+    }
+  }
   for (const group of [body, head, eyes]) batchRigidMeshes(group);
   for (const limb of [...arms, ...legs]) {
     batchRigidMeshes(limb.upper);
     batchRigidMeshes(limb.lower);
   }
-  return { root, heading, body, head, eyes, arms, legs };
+  inkOutlines(heading);
+  return { root, heading, body, head, eyes, gear, face, arms, legs };
 }
 
 const TOOL_GESTURES: Record<CrewId, [left: number, right: number, turn: number]> = {
@@ -284,26 +324,46 @@ const GESTURES: Record<Action, [left: number, right: number, tilt: number, crouc
   publish: [-2.28, -2.28, -.10, -.12],
 };
 
+// The face an action puts on.
+const MOOD: Partial<Record<Action, FaceKind>> = {
+  grab: "happy", clear: "happy", approve: "happy", publish: "happy", seed: "happy",
+  bust: "cross", flag: "cross", drop: "cross",
+};
+
 export function poseRig(rig: Rig, id: CrewId | undefined, idle: number, gait: number, pace: number, action?: Action, p = 0) {
   const footfall = Math.sin(gait);
-  const accent = action ? Math.sin(p * Math.PI) ** 2 : 0;
+  const accent = action ? ease((p - .12) / .32) * (1 - ease((p - .69) / .31)) : 0;
+  const windup = action ? ease(p / .13) * (1 - ease((p - .13) / .24)) : 0;
+  const recover = action ? ease((p - .72) / .12) * (1 - ease((p - .84) / .16)) : 0;
+  const impact = action === "grab" || action === "flag" || action === "publish"
+    ? ease((p - .37) / .13) * (1 - ease((p - .50) / .21)) : 0;
   const [baseLeft, baseRight, tilt, crouch] = action ? GESTURES[action] : [0, 0, 0, 0];
   const [toolLeft, toolRight, turn] = id ? TOOL_GESTURES[id] : [baseLeft, baseRight, 0];
   const tool = action === "case" || action === "verify" || action === "seed" || action === "search";
   const left = tool ? toolLeft : baseLeft;
   const right = tool ? toolRight : baseRight;
   rig.body.position.y = Math.abs(footfall) * .105 * pace - crouch * accent + Math.sin(idle * 2) * .019;
-  rig.body.rotation.x = tilt * accent + .11 * pace;
+  rig.body.rotation.x = tilt * accent + .11 * pace - windup * .11 + recover * .045;
   rig.body.rotation.z = footfall * .042 * pace;
-  rig.head.rotation.x = action === "peek" ? .25 * accent : -.092 * accent;
+  rig.head.rotation.x = (action === "peek" ? .25 : -.092) * accent + windup * .13 - impact * .09;
+  if (rig.gear) {
+    rig.gear.rotation.x = -footfall * pace * .16 + windup * .18 - accent * .13;
+    rig.gear.rotation.z = Math.sin(gait + .7) * pace * .09 + recover * .07;
+  }
   rig.head.rotation.y = Math.sin(idle * 1.7) * .055 + turn * accent;
   const blink = (idle % 4.6 - .40) / .077;
-  rig.eyes.scale.y = 1 - .90 * Math.exp(-blink * blink);
+  const closed = Math.exp(-blink * blink);
+  if (rig.face) {
+    const mood: FaceKind = action && accent > .3 && MOOD[action] ? MOOD[action]! : closed > .5 ? "blink" : "open";
+    rig.face.set(mood);
+  } else {
+    rig.eyes.scale.y = 1 - .90 * closed;
+  }
   rig.arms.forEach(({upper, lower}, i) => {
     const side = i === 0 ? -1 : 1;
-    upper.rotation.x = footfall * .66 * pace * side + (i === 0 ? left : right) * accent;
+    upper.rotation.x = footfall * .66 * pace * side + (i === 0 ? left : right) * accent + .24 * windup - impact * (i ? .25 : .12);
     upper.rotation.z = side * (.125 + (action === "publish" ? .42 : .09) * accent);
-    lower.rotation.x = -.155 - (.39 + Math.sin(p * 13 + i) * .10) * accent;
+    lower.rotation.x = -.155 - (.39 + Math.sin(p * 13 + i) * .10) * accent - .31 * windup;
   });
   rig.legs.forEach(({upper, lower}, i) => {
     const swing = footfall * (i === 0 ? 1 : -1) * pace;

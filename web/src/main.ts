@@ -1,8 +1,8 @@
 import "./style.css";
 import { renderBoard } from "./board";
 import { TrainScene } from "./scene";
-import { BEATS } from "./choreography";
-import { CREW_IDS, avatar, crewProfile, loadCrew, sourceLabel } from "./crew";
+import { BEATS, SIGNATURE_SKILLS } from "./choreography";
+import { CREW_IDS, avatar, crewProfile, isCrew, loadCrew, sourceLabel } from "./crew";
 import type { Brief, CrewProfile, HeistEvent, IndexEntry } from "./types";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -23,6 +23,8 @@ const hudAction = $("#scene-action");
 const hudTarget = $("#scene-target");
 const hud = $(".scene-hud");
 const exploreBtn = $<HTMLButtonElement>("#explore");
+const skillAgent = $<HTMLSelectElement>("#skill-agent");
+const skillButton = $<HTMLButtonElement>("#preview-skill");
 const sceneHelp = $("#scene-help");
 const sceneFallback = $("#scene-fallback");
 const consolePanel = $(".console");
@@ -81,14 +83,16 @@ function updatePlayback(done: number, total: number) {
   progress.max = Math.max(1, total);
   progress.value = done;
   progressText.textContent = `${done} / ${total}`;
-  const mode = !total ? "empty" : scene.isPlaying ? "playing" : scene.finished ? "finished" : done ? "paused" : "ready";
-  const labels = { empty: "Không có replay", playing: "Đang phát", finished: "Đã hoàn tất", paused: "Tạm dừng", ready: "Sẵn sàng" };
+  const mode = scene.isLive ? (scene.isPlaying ? "live" : "paused")
+    : !total ? "empty" : scene.isPlaying ? "playing" : scene.finished ? "finished" : done ? "paused" : "ready";
+  const labels = { live: "Trực tiếp", empty: "Không có replay", playing: "Đang phát", finished: "Đã hoàn tất",
+                   paused: "Tạm dừng", ready: "Sẵn sàng" };
   playbackState.dataset.mode = mode;
   stateLabel.textContent = labels[mode];
   playBtn.textContent = mode === "playing" ? "Ⅱ Tạm dừng" : mode === "finished" ? "↻ Xem lại" : mode === "paused" ? "▶ Tiếp tục" : "▶ Phát lại";
-  playBtn.disabled = !total;
-  skipBtn.disabled = !total || scene.finished;
-  speed.disabled = !total;
+  playBtn.disabled = !total && !scene.isLive;
+  skipBtn.disabled = !total || scene.finished || done >= total;
+  speed.disabled = !total && !scene.isLive;
   if (mode === "finished") {
     hudAction.textContent = "Phi vụ hoàn tất";
     hudTarget.textContent = "";
@@ -106,6 +110,8 @@ const scene = new TrainScene($<HTMLCanvasElement>("#scene"), {
   onProgress: updatePlayback,
   onUnavailable: unavailable => {
     exploreBtn.disabled = unavailable;
+    skillAgent.disabled = unavailable;
+    skillButton.disabled = unavailable;
     sceneFallback.hidden = !unavailable;
     if (unavailable) showExplore(false);
   },
@@ -122,6 +128,14 @@ function showExplore(enabled: boolean) {
 exploreBtn.onclick = () => {
   scene.setExplore(!scene.isExploring);
   showExplore(scene.isExploring);
+};
+skillButton.onclick = () => {
+  const id = skillAgent.value;
+  if (!isCrew(id)) return;
+  $("#skill-name").textContent = crewProfile(id)?.name ?? id;
+  $("#skill-title").textContent = SIGNATURE_SKILLS[id].label;
+  scene.previewSkill(id);
+  showExplore(false);
 };
 playBtn.onclick = () => {
   if (scene.isPlaying) {
@@ -165,6 +179,76 @@ async function show(date: string) {
   history.replaceState(null, "", url);
 }
 
+// -- live: `heist run --live` streams the night from localhost while it happens ------------------------
+
+const LIVE_PORT = new URL(location.href).searchParams.get("live") ?? "8787";
+const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
+function boardNote(text: string) {
+  const message = document.createElement("p");
+  message.className = "board-message";
+  message.textContent = text;
+  board.replaceChildren(message);
+}
+
+async function fillDates(selected?: string) {
+  const index = await getJSON<IndexEntry[]>("./data/index.json");
+  pick.replaceChildren();
+  for (const e of index ?? []) {
+    const o = document.createElement("option");
+    o.value = e.date;
+    o.textContent = `${e.date} · ${e.count} tin${e.sample ? " (mẫu)" : ""}`;
+    pick.append(o);
+  }
+  const date = index?.find(e => e.date === selected)?.date ?? index?.[0]?.date;
+  if (date) pick.value = date;
+  pick.disabled = !date;
+  return { index, date };
+}
+
+/** Joins a live run if one is going on: true when the page is now live. */
+async function tryLive(): Promise<boolean> {
+  if (!LOCAL) return false;
+  const base = `http://127.0.0.1:${LIVE_PORT}`;
+  let state: { running: boolean; day: string } | null = null;
+  try {
+    const r = await fetch(`${base}/state`, { signal: AbortSignal.timeout(800), cache: "no-cache" });
+    state = r.ok ? await r.json() : null;
+  } catch {
+    return false; // no live run on this machine
+  }
+  if (!state?.running) return false;
+  resetLog("Đang theo dõi phi vụ trực tiếp…");
+  boardNote(`Phi vụ ${state.day} đang diễn ra. Bản tin lên bảng khi VEGA viết xong và NOIR kiểm xong.`);
+  board.removeAttribute("aria-busy");
+  document.body.classList.add("live");
+  scene.startLive();
+  showExplore(false);
+
+  const source = new EventSource(`${base}/events?after=0`);
+  let failures = 0;
+  const done = async (day: string) => {
+    source.close();
+    scene.endLive();
+    document.body.classList.remove("live");
+    const { date } = await fillDates(day);
+    if (date === day) {
+      const brief = await getJSON<Brief>(`./data/briefs/${day}.json`);
+      if (brief) renderBoard(board, brief);
+    }
+  };
+  source.addEventListener("heist", m => {
+    failures = 0;
+    scene.append(JSON.parse((m as MessageEvent).data) as HeistEvent);
+  });
+  source.addEventListener("end", m => void done(JSON.parse((m as MessageEvent).data).day));
+  source.onerror = () => {
+    // EventSource reconnects by itself; if the run's process is gone, fall back to the replay
+    if (++failures >= 3) void done(state!.day);
+  };
+  return true;
+}
+
 async function main() {
   updatePlayback(0, 0);
   stateLabel.textContent = "Đang tải";
@@ -175,6 +259,13 @@ async function main() {
   ]);
   if (Array.isArray(profiles)) loadCrew(profiles);
   renderCrew();
+  if (await tryLive()) {
+    await fillDates();
+    pick.onchange = () => {
+      if (!scene.isLive) void show(pick.value);
+    };
+    return;
+  }
   for (const e of index ?? []) {
     const o = document.createElement("option");
     o.value = e.date;
@@ -203,6 +294,10 @@ function renderCrew() {
     const card = document.createElement("div");
     card.className = "crew-card";
     card.style.setProperty("--c", info.color);
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = info.name;
+    skillAgent.append(option);
     const name = document.createElement("b");
     name.textContent = info.name;
     const title = document.createElement("span");

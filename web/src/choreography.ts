@@ -1,3 +1,4 @@
+import type { CrewId } from "./crew";
 import type { Action } from "./types";
 
 export const BEATS = {
@@ -25,3 +26,16 @@ export const ease = (x: number) => {
   const t = clamp(x);
   return t * t * (3 - 2 * t);
 };
+
+export const SIGNATURE_SKILLS = {
+  kitsu: { label: "Mở khóa tín hiệu", action: "case" },
+  doc: { label: "Mở hồ sơ nghiên cứu", action: "peek" },
+  patch: { label: "Ghép mô-đun", action: "case" },
+  ghost: { label: "Dò mạng", action: "search" },
+  lens: { label: "Lấy nét quang học", action: "case" },
+  riot: { label: "Sàng tin đường phố", action: "case" },
+  wire: { label: "Bắt tín hiệu", action: "case" },
+  moth: { label: "Quét kiểm định", action: "verify" },
+  vega: { label: "Phát bản tin", action: "publish" },
+  noir: { label: "Đóng dấu phê duyệt", action: "approve" },
+} satisfies Record<CrewId, { label: string; action: Action }>;

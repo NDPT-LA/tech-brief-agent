@@ -6,6 +6,7 @@ import { box, glow, part } from "./meshes";
 
 const ringShape = new T.TorusGeometry(1, .035, 8, 40);
 const diamond = new T.OctahedronGeometry(.28);
+const diamondEdges = new T.EdgesGeometry(diamond);
 const bead = new T.BoxGeometry(.095, .095, .095);
 const panel = new T.BoxGeometry(.63, .84, .055);
 const ok = "#b4ff9a";
@@ -34,7 +35,14 @@ function roleTool(id: CrewId) {
         ring(x, 0, 0, .21);
         box(tool, tint, x, -.22, 0, .075, .20, .075);
       }
-      chip(0, 0, .17, 1.22);
+      {
+        const lock = new T.Group();
+        lock.position.z = .17;
+        const frame = new T.LineSegments(diamondEdges, new T.LineBasicMaterial({ color: CREW_INFO[id].color, toneMapped: false }));
+        lock.add(frame);
+        part(lock, diamond, glow("#fff6fb"), 0, 0, 0, .27);
+        tool.add(lock);
+      }
       break;
     case "doc":
       for (let i = -1; i <= 1; i++) screen(i * .38, i * .17, -.19 * Math.abs(i), .72).rotation.y = i * -.4;
@@ -78,7 +86,82 @@ function roleTool(id: CrewId) {
       box(tool, tint, .45, -.135, .14, .35, .09, .062).rotation.z = -.68;
       break;
   }
-  return tool;
+  const original = tool.children.map(node => ({
+    node, position: node.position.clone(), rotation: node.rotation.clone(), scale: node.scale.clone(),
+  }));
+  const animate = (p: number) => {
+    const pulse = ease((p - .18) / .34);
+    original.forEach(({node, position, rotation, scale}, i) => {
+      const sway = Math.sin(p * 9 - i * .43);
+      node.position.copy(position);
+      node.rotation.copy(rotation);
+      node.scale.copy(scale);
+      switch (id) {
+        case "kitsu":
+          node.position.x *= 1.52 - .73 * pulse;
+          node.rotation.z += i < 4 ? 0 : p * 5;
+          break;
+        case "doc":
+          node.position.x *= .27 + 1.06 * ease(p * 3.1);
+          node.rotation.y += (i - 1) * .28 * pulse;
+          node.position.y += sway * .095;
+          break;
+        case "patch":
+          if (i > 1) node.position.x *= 1.65 - .65 * pulse;
+          node.position.z += i < 2 ? .16 * sway : 0;
+          break;
+        case "ghost":
+          node.rotation.y += p * (4 + i * 1.4);
+          node.scale.multiplyScalar(.7 + .25 * (1 + sway));
+          break;
+        case "lens":
+          node.position.z += (i + 1) * p * .23;
+          node.scale.multiplyScalar(i < 2 ? 1.38 - .54 * pulse : .9 + .25 * pulse);
+          break;
+        case "riot":
+          node.position.y += .20 * sway;
+          node.rotation.z += .28 * sway;
+          break;
+        case "wire":
+          node.position.y += .09 * sway;
+          if (i % 2 === 0) node.scale.multiplyScalar(.62 + ease((p * 2 - i * .14 + 1) % 1) * .65);
+          break;
+        case "moth":
+          if (i === 0) node.position.y += .79 * p - .38;
+          if (i === 1) node.rotation.y += p * 5;
+          if (i === 2) node.rotation.z += p * 8;
+          break;
+        case "vega":
+          if (i) {
+            node.position.x *= 1 + 1.25 * pulse;
+            node.rotation.y += -1 + p * 3.7;
+          }
+          break;
+        case "noir":
+          if (i) node.position.x -= .72 * pulse;
+          if (i === 0) node.rotation.y += .42 - .42 * pulse;
+          break;
+      }
+    });
+  };
+  return { tool, animate };
+}
+
+function lightHalo() {
+  const image = document.createElement("canvas");
+  image.width = image.height = 64;
+  const ctx = image.getContext("2d")!;
+  const gradient = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
+  gradient.addColorStop(0, "#fff");
+  gradient.addColorStop(.25, "#ffffff70");
+  gradient.addColorStop(.63, "#ffffff20");
+  gradient.addColorStop(1, "#ffffff00");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  return new T.Sprite(new T.SpriteMaterial({
+    map: new T.CanvasTexture(image), blending: T.AdditiveBlending,
+    transparent: true, depthWrite: false, toneMapped: false,
+  }));
 }
 
 export class StageEffects {
@@ -89,12 +172,13 @@ export class StageEffects {
   private waves = Array.from({ length: 3 }, () => part(this.root, ringShape, this.tint, 0, 0, 0));
   private sparks = Array.from({ length: 12 }, () => part(this.root, bead, this.tint, 0, 0, 0));
   private badge = new T.Group();
+  private halo = lightHalo();
   private tools = new Map(CREW_IDS.map(id => [id, roleTool(id)]));
 
   constructor(scene: T.Scene) {
     this.root.name = "action-effects";
     scene.add(this.root);
-    this.root.add(this.badge, ...this.tools.values());
+    this.root.add(this.badge, this.halo, ...[...this.tools.values()].map(({tool}) => tool));
     box(this.badge, this.tint, -.16, -.08, 0, .31, .095, .055).rotation.z = -.63;
     box(this.badge, this.tint, .13, .03, 0, .51, .095, .055).rotation.z = .79;
     this.hide();
@@ -104,7 +188,7 @@ export class StageEffects {
     this.root.visible = false;
   }
 
-  update(event: HeistEvent, crew: CrewId, actor: T.Vector3, target: T.Vector3, heading: number, p: number) {
+  update(event: Pick<HeistEvent, "action" | "ok">, crew: CrewId, actor: T.Vector3, target: T.Vector3, heading: number, p: number) {
     const action = event.action;
     this.root.visible = true;
     this.root.children.forEach(node => { node.visible = false; });
@@ -112,6 +196,8 @@ export class StageEffects {
       ? warn : action === "clear" || action === "approve" ? ok : CREW_INFO[crew].color);
 
     const shape = Math.sin(p * Math.PI);
+    const reveal = ease((p - .09) / .30);
+    const fade = 1 - ease((p - .76) / .24);
     const handX = actor.x + Math.sin(heading) * .8;
     const handZ = actor.z + Math.cos(heading) * .8;
     const from = new T.Vector3(handX, 1.36, handZ);
@@ -125,18 +211,25 @@ export class StageEffects {
     const waves = (x: number, y: number, z: number, size: number, floor = true) => {
       this.waves.forEach((mesh, i) => {
         mesh.visible = true;
-        const t = (p + i / 3) % 1;
+        const t = clamp(p * 1.42 - i * .16);
+        const crest = Math.sin(Math.PI * t);
         mesh.position.set(x, y + (floor ? .011 * i : 0), z);
         mesh.rotation.set(floor ? Math.PI / 2 : 0, 0, 0);
-        mesh.scale.setScalar(Math.max(.1, size * t));
+        mesh.scale.setScalar(Math.max(.001, size * ease(t) * crest));
       });
     };
     const tool = () => {
-      const mesh = this.tools.get(crew)!;
+      const { tool: mesh, animate } = this.tools.get(crew)!;
       mesh.visible = true;
-      mesh.position.set(handX, 1.30 + shape * .21, handZ);
+      animate(p);
+      mesh.position.set(handX, 1.00 + shape * .14, handZ);
       mesh.rotation.set(-.22 + .16 * shape, Math.sin(p * 6) * .38, 0);
-      mesh.scale.setScalar(ease(p * 6) * (.94 + .34 * shape));
+      mesh.scale.setScalar(reveal * fade * (1.0 + .30 * shape));
+      this.halo.visible = true;
+      this.halo.position.copy(mesh.position);
+      this.halo.scale.setScalar(2 + .75 * shape);
+      this.halo.material.color.copy(this.tint.color);
+      this.halo.material.opacity = reveal * fade * (.26 + .17 * shape);
     };
     const burst = (x: number, y: number, z: number, phase: number) => {
       this.sparks.forEach((mesh, i) => {
@@ -164,6 +257,7 @@ export class StageEffects {
         packet(target.x, 1.32 + shape * .35, target.z, .48 + shape * .38);
         break;
       case "seed":
+        tool();
         this.pages.forEach((mesh, i) => {
           const flow = ease(p * 1.68 - i * .15);
           mesh.visible = true;
@@ -199,7 +293,7 @@ export class StageEffects {
         break;
       case "grab": {
         const flow = ease((p - .13) * 1.3);
-        if (p < .48) tool();
+        if (p < .76) tool();
         beam.lerp(from, flow);
         packet(beam.x, beam.y + .70 * Math.sin(flow * Math.PI), beam.z, 1.1 - flow * .38);
         burst(beam.x, beam.y, beam.z, p);

@@ -8,6 +8,67 @@ const sphere = new T.SphereGeometry(1, 16, 12);
 
 export const metal = (color: T.ColorRepresentation, roughness = .68) =>
   new T.MeshStandardMaterial({ color, roughness, metalness: .12 });
+
+// Cel shading for the characters: three flat bands of light instead of a plastic gradient.
+const ramp = (() => {
+  const texture = new T.DataTexture(new Uint8Array([105, 105, 105, 255, 190, 190, 190, 255, 255, 255, 255, 255]), 3, 1);
+  texture.minFilter = texture.magFilter = T.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+})();
+export const toon = (color: T.ColorRepresentation, _roughness?: number) =>
+  new T.MeshToonMaterial({ color, gradientMap: ramp });
+
+// Ink outlines (inverted hull): a back-face copy pushed out along the normals in view space,
+// thicker with distance so the line stays about the same width on screen.
+const outline = new T.ShaderMaterial({
+  uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, {
+    ink: { value: new T.Color("#120b22") }, base: { value: .0055 }, grow: { value: .00105 },
+  }]),
+  vertexShader: `
+    uniform float base;
+    uniform float grow;
+    #include <common>
+    #include <fog_pars_vertex>
+    void main() {
+      vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+      vec3 n = normalize(normalMatrix * normal);
+      mvPosition.xyz += n * (base + grow * -mvPosition.z);
+      gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+    }`,
+  fragmentShader: `
+    uniform vec3 ink;
+    #include <common>
+    #include <fog_pars_fragment>
+    void main() {
+      gl_FragColor = vec4(ink, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+    }`,
+  side: T.BackSide,
+  fog: true,
+});
+
+/** Outline every lit mesh under `root` (not glows, decals or anything marked noOutline). */
+export function inkOutlines(root: T.Object3D) {
+  const meshes: T.Mesh[] = [];
+  root.traverse(node => {
+    if (!(node instanceof T.Mesh) || node.userData.noOutline || node.userData.isOutline) return;
+    const material = node.material as T.Material;
+    if (Array.isArray(node.material) || material instanceof T.MeshBasicMaterial || material.transparent) return;
+    if (!node.geometry.getAttribute("normal")) return;
+    meshes.push(node);
+  });
+  for (const mesh of meshes) {
+    const hull = new T.Mesh(mesh.geometry, outline);
+    hull.userData.isOutline = true;
+    hull.raycast = () => {};
+    mesh.add(hull);
+  }
+}
 export const glow = (color: T.ColorRepresentation) => new T.MeshBasicMaterial({ color, toneMapped: false });
 
 export function part(
