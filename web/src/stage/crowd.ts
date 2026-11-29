@@ -8,7 +8,7 @@ const cloth = metal("#53415f");
 const walkingLane = 6.42;
 
 // These civilians belong to the environment. Their motions never consume replay events.
-export function buildCrowd(scene: T.Scene) {
+export function buildCrowd(scene: T.Object3D) {
   const crowd = new T.Group();
   crowd.name = "passengers-and-pedestrians";
   scene.add(crowd);

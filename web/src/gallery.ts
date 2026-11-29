@@ -1,7 +1,8 @@
 // Dev-only lineup of the crew for character design: /gallery.html (?turn=1 spins them, ?only=kitsu,vega)
 import * as T from "three";
 import { CREW_IDS } from "./crew";
-import { buildChibi, poseRig } from "./stage/chibi";
+import { buildChibi, poseRig, sit } from "./stage/chibi";
+import { HEISTS, HIDEOUT } from "./stage/places";
 import type { Action } from "./types";
 
 const params = new URL(location.href).searchParams;
@@ -28,16 +29,39 @@ const floor = new T.Mesh(new T.CircleGeometry(30, 48), new T.MeshStandardMateria
 floor.rotation.x = -Math.PI / 2;
 scene.add(floor);
 
+// ?place=hideout|night-train|data-vault|night-market: the crew at that place, seen from its overview
+const placeId = params.get("place");
+const place = [HIDEOUT, ...HEISTS].find(p => p.id === placeId);
+const built = place?.build();
+if (place && built) {
+  floor.visible = false;
+  scene.add(built.group);
+  scene.background = new T.Color(place.background);
+  scene.fog = new T.FogExp2(place.fog[0], place.fog[1]);
+}
 const rigs = ids.map((id, i) => {
   const rig = buildChibi(id);
-  rig.root.position.set((i - (ids.length - 1) / 2) * 1.25, 0, 0);
+  if (built) {
+    const activity = built.activities?.[id];
+    const [x, z] = activity?.spot ?? built.layout.roster[id];
+    rig.root.position.set(x, 0, z);
+    rig.heading.rotation.y = activity?.facing ?? .3;
+  } else rig.root.position.set((i - (ids.length - 1) / 2) * 1.25, 0, 0);
   scene.add(rig.root);
   return { id, rig };
 });
 const width = Math.max(3, ids.length * 1.25);
-const camera = new T.PerspectiveCamera(30, 2, .1, 100);
-camera.position.set(0, 1.55 + width * .05, width * 1.05 + 1.6);
-camera.lookAt(0, .95, 0);
+const camera = new T.PerspectiveCamera(built ? 43 : 30, 2, .1, 140);
+if (built) {
+  const { focus: [fx, fz], distance, angle, pitch } = built.layout.overview;
+  const zoom = Number(params.get("zoom") ?? 1);
+  camera.position.set(fx + Math.sin(angle) * Math.cos(pitch) * distance * zoom, Math.sin(pitch) * distance * zoom,
+    fz + Math.cos(angle) * Math.cos(pitch) * distance * zoom);
+  camera.lookAt(fx, .85, fz);
+} else {
+  camera.position.set(0, 1.55 + width * .05, width * 1.05 + 1.6);
+  camera.lookAt(0, .95, 0);
+}
 
 function resize() {
   const { clientWidth: w, clientHeight: h } = canvas;
@@ -55,9 +79,13 @@ function frame(t: number) {
   const dt = Math.min(.05, (t - (last || t)) / 1000);
   last = t;
   clock += dt;
+  built?.update(clock);
   for (const { id, rig } of rigs) {
     if (params.get("turn")) rig.heading.rotation.y = clock * .6;
-    poseRig(rig, id, clock, 0, 0, action, action ? (clock % 2) / 2 : 0);
+    const activity = built?.activities?.[id];
+    const doing = action ?? activity?.action;
+    poseRig(rig, id, clock, 0, 0, doing, action ? (clock % 2) / 2 : doing ? .47 : 0);
+    if (activity?.sit) sit(rig, clock);
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

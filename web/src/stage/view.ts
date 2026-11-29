@@ -2,11 +2,19 @@ import * as T from "three";
 import { CREW_IDS, CREW_INFO, type CrewId } from "../crew";
 import { SIGNATURE_SKILLS, clamp } from "../choreography";
 import type { HeistEvent } from "../types";
-import { buildChibi, poseRig } from "./chibi";
-import { buildCrowd } from "./crowd";
+import { buildChibi, poseRig, sit } from "./chibi";
 import { StageEffects } from "./effects";
 import { glow, part } from "./meshes";
-import { buildWorld } from "./world";
+import { HIDEOUT, type Built, type Place } from "./places";
+import { loadCrewModels, type CrewModel } from "./models";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { HorizontalTiltShiftShader } from "three/addons/shaders/HorizontalTiltShiftShader.js";
+import { VerticalTiltShiftShader } from "three/addons/shaders/VerticalTiltShiftShader.js";
+import { VignetteShader } from "three/addons/shaders/VignetteShader.js";
 
 export interface StageActor {
   id: CrewId;
@@ -27,22 +35,62 @@ export interface StageBeat {
 }
 
 const FLAT = new T.Plane(new T.Vector3(0, 1, 0), 0);
+
+/** Retro screen: film grain, faint scanlines, colour fringing toward the edges, a teal/magenta split tone. */
+const RetroShader = {
+  uniforms: {
+    tDiffuse: { value: null }, time: { value: 0 }, resolution: { value: new T.Vector2(1, 1) },
+    grain: { value: .055 }, scan: { value: .07 }, aberration: { value: .0065 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float time;
+    uniform vec2 resolution;
+    uniform float grain;
+    uniform float scan;
+    uniform float aberration;
+    varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      vec2 d = vUv - .5;
+      vec2 shift = d * aberration * dot(d, d) * 4.0;
+      vec3 color = vec3(texture2D(tDiffuse, vUv + shift).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - shift).b);
+      color *= 1.0 - scan * (.5 + .5 * sin(vUv.y * resolution.y * 1.6));
+      color += (hash(floor(vUv * resolution) + fract(time) * 97.0) - .5) * grain;
+      float l = dot(color, vec3(.299, .587, .114));
+      color = mix(color, color * vec3(.86, 1.02, 1.1), (1.0 - l) * .3);
+      color = mix(color, color * vec3(1.08, .95, 1.06), l * .22);
+      gl_FragColor = vec4(color, 1.0);
+    }`,
+};
+
+/** Solid, lit meshes cast shadows; glows, decals, outlines and contact blobs don't. */
+function castsShadow(node: T.Object3D): node is T.Mesh {
+  if (!(node instanceof T.Mesh) || node.userData.isOutline || Array.isArray(node.material)) return false;
+  const material = node.material as T.Material;
+  return !(material instanceof T.MeshBasicMaterial) && !material.transparent;
+}
 const keys = new Set(["w", "a", "s", "d", "arrowup", "arrowleft", "arrowdown", "arrowright"]);
 
-function walkable(point: T.Vector3) {
-  point.z = T.MathUtils.clamp(point.z, -2.29, 7.96);
-  const width = point.z < .23 ? 11.46 : 14.9;
-  point.x = T.MathUtils.clamp(point.x, -width, width);
-  return point;
-}
 
 export class StageView {
   private renderer: T.WebGLRenderer;
-  private updateWorld: (clock: number) => void;
-  private updateCrowd: (clock: number) => void;
+  private composer!: EffectComposer;
+  private bloom!: UnrealBloomPass;
+  private tiltH!: ShaderPass;
+  private tiltV!: ShaderPass;
+  private retro!: ShaderPass;
+  private key!: T.DirectionalLight;
   private scene = new T.Scene();
+  private places = new Map<string, Built>();
+  private place!: Place;
+  private built!: Built;
   private camera = new T.PerspectiveCamera(43, 2, .1, 120);
   private actors = new Map(CREW_IDS.map(id => [id, buildChibi(id)]));
+  private models = new Map<CrewId, CrewModel>(); // members drawn from a .glb instead of the procedural chibi
   private explorer = buildChibi("kitsu");
   private effects = new StageEffects(this.scene);
   private accentLight = new T.PointLight("#dcf4ff", 0, 6.8, 2);
@@ -63,16 +111,61 @@ export class StageView {
   private goal = false;
   private pointer: { x: number; y: number; moved: boolean } | undefined;
   private running = true;
+  private snap = false; // jump the camera instead of easing (a cut to another place)
   exploring = false;
 
   constructor(private canvas: HTMLCanvasElement, context: WebGL2RenderingContext, unavailable: (lost: boolean) => void) {
     this.renderer = new T.WebGLRenderer({ canvas, context });
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
-    this.updateWorld = buildWorld(this.scene);
-    this.updateCrowd = buildCrowd(this.scene);
+    this.renderer.toneMappingExposure = 1.32;
+    // the same light everywhere: the places bring their own glows
+    this.scene.add(new T.HemisphereLight("#d7e4ff", "#794375", 2.1));
+    const key = this.key = new T.DirectionalLight("#ffe9f0", 2.9);
+    key.position.set(-6, 13, 12);
+    key.castShadow = true; // soft real shadows: the toy-diorama look
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.bias = -.0004;
+    key.shadow.normalBias = .02;
+    key.shadow.radius = 4;
+    Object.assign(key.shadow.camera, { left: -18, right: 18, top: 14, bottom: -14, near: 1, far: 60 });
+    this.scene.add(key, key.target);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+
+    // post: neon bloom, a tilt-shift that makes the stage read as a miniature, a soft vignette
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new T.Vector2(512, 512), .6, .5, .9); // only real lights glow
+    this.composer.addPass(this.bloom);
+    this.tiltH = new ShaderPass(HorizontalTiltShiftShader);
+    this.tiltV = new ShaderPass(VerticalTiltShiftShader);
+    this.tiltH.uniforms.r.value = this.tiltV.uniforms.r.value = .5;
+    this.composer.addPass(this.tiltH);
+    this.composer.addPass(this.tiltV);
+    const vignette = new ShaderPass(VignetteShader);
+    vignette.uniforms.offset.value = .95;
+    vignette.uniforms.darkness.value = 1.15;
+    this.composer.addPass(vignette);
+    this.composer.addPass(new OutputPass());
+    this.retro = new ShaderPass(RetroShader); // after the output pass: grain and scanlines live in screen space
+    this.composer.addPass(this.retro);
+    const rim = new T.DirectionalLight("#91d8ff", 1.65);
+    rim.position.set(5, 5, -10);
+    this.scene.add(rim);
+    this.setPlace(HIDEOUT);
+    for (const rig of [...this.actors.values(), this.explorer]) {
+      rig.root.traverse(node => { if (castsShadow(node)) node.castShadow = true; });
+    }
     for (const rig of this.actors.values()) this.scene.add(rig.root);
+    void loadCrewModels(CREW_IDS).then(models => {
+      for (const [id, model] of models) {
+        this.scene.remove(this.actors.get(id)!.root);
+        model.root.traverse(node => { if (castsShadow(node)) node.castShadow = true; });
+        this.scene.add(model.root);
+        this.models.set(id, model);
+      }
+    });
     this.scene.add(this.accentLight);
     this.explorer.root.position.set(-6.8, 0, 3.1);
     this.explorer.root.visible = false;
@@ -102,21 +195,72 @@ export class StageView {
     if (!w || !h) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+    const ratio = Math.min(devicePixelRatio, 1.65);
+    this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
+    this.composer?.setPixelRatio(ratio);
+    this.composer?.setSize(w, h);
+    if (this.tiltH) {
+      this.tiltH.uniforms.h.value = 2.2 / (w * ratio);
+      this.tiltV.uniforms.v.value = 2.2 / (h * ratio);
+      this.retro.uniforms.resolution.value.set(w * ratio, h * ratio);
+    }
+  }
+
+  /** Move the stage to a place (built once, then kept). */
+  setPlace(place: Place) {
+    if (this.place?.id === place.id) return;
+    if (this.built) this.scene.remove(this.built.group);
+    let built = this.places.get(place.id);
+    if (!built) {
+      built = place.build();
+      this.places.set(place.id, built);
+    }
+    this.place = place;
+    this.built = built;
+    this.scene.add(built.group);
+    built.group.traverse(node => {
+      if (castsShadow(node)) {
+        node.receiveShadow = true;
+        node.castShadow = true;
+      }
+    });
+    if (this.key) { // keep the shadow camera on the place
+      const [fx, fz] = built.layout.overview.focus;
+      this.key.target.position.set(fx, 0, fz);
+      this.key.position.set(fx - 6, 13, fz + 12);
+    }
+    this.scene.background = new T.Color(place.background);
+    this.scene.fog = new T.FogExp2(place.fog[0], place.fog[1]);
+    const [x, z] = built.layout.overview.focus;
+    this.focus.set(x, .85, z); // cut, don't pan, to a new place
+    this.snap = true;
+    const [ex, ez] = built.layout.stage;
+    this.explorer.root.position.set(ex, 0, ez);
+  }
+
+  get layout() { return this.built.layout; }
+  get placeId() { return this.place.id; }
+
+  private walkable(point: T.Vector3) {
+    const [minX, maxX, minZ, maxZ] = this.built.layout.bounds;
+    point.x = T.MathUtils.clamp(point.x, minX, maxX);
+    point.z = T.MathUtils.clamp(point.z, minZ, maxZ);
+    return point;
   }
 
   previewSkill(id: CrewId) {
     if (!this.running) return;
     this.setExplore(false);
-    const position = new T.Vector3(-2, 0, 4.1);
+    const [sx, sz] = this.built.layout.stage;
+    const position = new T.Vector3(sx, 0, sz);
     const heading = .52;
     this.preview = {
       elapsed: 0,
       beat: {
         event: { action: SIGNATURE_SKILLS[id].action, ok: true },
         actor: { id, position, heading, joined: true },
-        position, heading, target: new T.Vector3(-1.35, 0, 5.1), p: 0, gait: 0, pace: 0,
+        position, heading, target: new T.Vector3(sx + .65, 0, sz + 1), p: 0, gait: 0, pace: 0,
       },
     };
     this.canvas.parentElement?.setAttribute("data-skill-preview", "");
@@ -171,8 +315,8 @@ export class StageView {
       const rect = canvas.getBoundingClientRect();
       this.ray.setFromCamera(new T.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2), this.camera);
       const hit = this.ray.ray.intersectPlane(FLAT, this.explorerGoal);
-      this.goal = !!hit && hit.x >= -16 && hit.x <= 16 && hit.z >= -4 && hit.z <= 9;
-      if (this.goal) walkable(this.explorerGoal);
+      this.goal = !!hit;
+      if (this.goal) this.walkable(this.explorerGoal);
     });
     canvas.addEventListener("lostpointercapture", () => { this.pointer = undefined; });
     canvas.addEventListener("wheel", e => {
@@ -198,9 +342,7 @@ export class StageView {
       const previousX = player.x;
       const previousZ = player.z;
       player.addScaledVector(this.movement, Math.min(5.0 * dt, distance));
-      // Keep the rail-side edges solid without snapping the explorer sideways.
-      if (previousZ >= .23 && player.z < .23 && Math.abs(player.x) > 11.46) player.z = .23;
-      walkable(player);
+      this.walkable(player);
       const travelled = Math.hypot(player.x - previousX, player.z - previousZ);
       this.stride += travelled * 4.9;
       pace = clamp(travelled / Math.max(.001, dt) / 4.8);
@@ -223,13 +365,15 @@ export class StageView {
       }
     }
     if (!reduced) this.ambientTime += dt;
-    this.updateWorld(reduced ? 0 : this.ambientTime);
-    this.updateCrowd(reduced ? 0 : this.ambientTime);
+    this.built.update(reduced ? 0 : this.ambientTime);
+    const activities = this.built.activities;
     for (const actor of actors) {
       const rig = this.actors.get(actor.id)!;
       const active = beat?.actor.id === actor.id ? beat : null;
       const receiving = beat?.event.action === "message" && beat.event.to === actor.id;
       rig.root.visible = (active || actor.joined || showAll || this.exploring || receiving) && !(this.exploring && actor.id === "kitsu");
+      const model = this.models.get(actor.id);
+      if (model) model.root.visible = rig.root.visible;
       if (!rig.root.visible) continue;
       rig.root.position.copy(active ? active.position : actor.position);
       rig.heading.rotation.y = active ? active.heading : actor.heading;
@@ -242,8 +386,19 @@ export class StageView {
         rig.root.position.z += .52 * Math.cos(phase);
         rig.heading.rotation.y = Math.atan2(drift * 1.25, -.52 * Math.sin(phase));
       }
+      // at the hideout, members not on a beat go about their own business
+      const activity = !active && !patrol && activities ? activities[actor.id] : undefined;
+      const busy = activity?.action ? .47 + Math.sin(clock * .9 + bias) * .05 : 0;
       poseRig(rig, actor.id, reduced ? 0 : clock + bias, active ? active.gait : patrol ? clock * 6 : 0,
-        active ? active.pace : patrol ? .48 : 0, active ? active.event.action : undefined, active ? active.p : 0);
+        active ? active.pace : patrol ? .48 : 0, active ? active.event.action : activity?.action,
+        active ? active.p : busy);
+      if (activity?.sit) sit(rig, clock + bias);
+      if (model) {
+        model.root.position.copy(rig.root.position);
+        model.heading.rotation.y = rig.heading.rotation.y;
+        model.animate(reduced ? 0 : dt, active ? active.pace : patrol ? .48 : 0,
+          active ? active.event.action : activity?.action, !!activity?.sit);
+      }
     }
 
     this.explorer.root.visible = this.exploring;
@@ -257,7 +412,7 @@ export class StageView {
     if (beat && !this.exploring) {
       this.accentLight.position.set(beat.position.x - 1.22, 2.9, beat.position.z + 1.72);
       this.accentLight.color.set(CREW_INFO[beat.actor.id].color);
-      this.accentLight.intensity = 8 + 5 * Math.sin(beat.p * Math.PI);
+      this.accentLight.intensity = 2.5 + 2 * Math.sin(beat.p * Math.PI); // a touch of colour, not a spotlight
     }
 
     const narrow = this.camera.aspect < 1.55;
@@ -281,15 +436,28 @@ export class StageView {
         angle = -.02;
         pitch = .23;
       }
-    } else this.desiredFocus.set(0, 0, -1.0);
+    } else {
+      const { focus: [fx, fz], distance: far, angle: overAngle, pitch: overPitch } = this.built.layout.overview;
+      this.desiredFocus.set(fx, 0, fz);
+      distance = far * (narrow ? 1.07 : 1);
+      angle = overAngle;
+      pitch = overPitch;
+    }
     this.desiredFocus.y = this.preview ? 1.24 : this.exploring || beat ? 1.06 : .85;
 
-    const smooth = reduced ? 1 : 1 - Math.exp(-dt * 5.4);
+    const smooth = reduced || this.snap ? 1 : 1 - Math.exp(-dt * 5.4);
+    this.snap = false;
     this.focus.lerp(this.desiredFocus, smooth);
     this.desiredCamera.set(Math.sin(angle) * Math.cos(pitch) * distance, Math.sin(pitch) * distance, Math.cos(angle) * Math.cos(pitch) * distance);
     this.desiredCamera.add(this.focus);
     this.camera.position.lerp(this.desiredCamera, smooth);
     this.camera.lookAt(this.focus);
-    this.renderer.render(this.scene, this.camera);
+    if (!reduced) this.retro.uniforms.time.value = clock; // still grain when motion is reduced
+    // the miniature blur belongs to the wide view: close-ups stay sharp
+    const blur = 2.4 * T.MathUtils.clamp((this.camera.position.distanceTo(this.focus) - 9) / 16, .12, 1);
+    const ratio = this.renderer.getPixelRatio();
+    this.tiltH.uniforms.h.value = blur / (this.canvas.clientWidth * ratio || 1);
+    this.tiltV.uniforms.v.value = blur / (this.canvas.clientHeight * ratio || 1);
+    this.composer.render(dt);
   }
 }

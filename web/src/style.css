@@ -430,3 +430,16 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, #b481f2, var(--
 [data-skill-preview] > .scene-hud { display: none; }
 [data-skill-preview] > .scene-hud.skill-hud { display: flex; }
 #skill-name { color: var(--cyan); font: 700 10px var(--mono); letter-spacing: .08em; }
+
+/* the curtain between places: a title card while the stage moves */
+.scene-wrap { position: relative; }
+.curtain {
+  position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; gap: .35rem; text-align: center;
+  background: radial-gradient(circle at 50% 45%, #2a1a4ff0, #0b0816 70%);
+  opacity: 0; pointer-events: none; transition: opacity .45s ease;
+}
+.curtain.down { opacity: 1; }
+.curtain-kicker { font: 600 .72rem/1 "Space Mono", monospace; letter-spacing: .28em; text-transform: uppercase; color: #91f9fb; }
+.curtain b { font: 700 clamp(1.6rem, 4vw, 2.6rem)/1.1 "Be Vietnam Pro", sans-serif; color: #fff; text-shadow: 0 0 22px #d56afb88; }
+.curtain span:last-child { color: #c9b8e8; font-size: .95rem; }
+@media (prefers-reduced-motion: reduce) { .curtain { transition: none; } }

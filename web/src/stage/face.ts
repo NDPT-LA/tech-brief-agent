@@ -2,7 +2,7 @@
 // follows the head's own sculpt, so the face reads as drawn on the head (a cel-shaded look) rather than
 // as separate beads. Each face comes in four expressions the rig swaps between: open, blink, happy, cross.
 import * as T from "three";
-import { toon } from "./meshes";
+import { LOOK, toon } from "./meshes";
 
 export type FaceKind = "open" | "blink" | "happy" | "cross";
 
@@ -61,6 +61,37 @@ function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: number, 
     g.beginPath();
     g.moveTo(-w, 22);
     g.quadraticCurveTo(0, -46, w, 22);
+    g.stroke();
+    g.restore();
+    return;
+  }
+  if (LOOK === "toy") {
+    // a toy figure's eye: a glossy dark oval, its colour showing low down, a big catch-light, a fine lash
+    const ew = w * .82;
+    const eh = h * 1.02;
+    const base = new T.Color(s.iris);
+    const glass = g.createLinearGradient(0, -eh, 0, eh);
+    glass.addColorStop(0, "#" + base.clone().multiplyScalar(.12).getHexString());
+    glass.addColorStop(.55, "#" + base.clone().multiplyScalar(.32).getHexString());
+    glass.addColorStop(1, "#" + base.clone().multiplyScalar(.75).getHexString());
+    g.fillStyle = glass;
+    g.beginPath();
+    g.ellipse(0, 8, ew, eh, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.ellipse(-ew * .28, -eh * .32, ew * .34, eh * .27, -.35, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = .85;
+    g.beginPath();
+    g.arc(ew * .32, eh * .4, ew * .14, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = lash;
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(-ew * 1.15, -eh * .45);
+    g.quadraticCurveTo(0, -eh * 1.25, ew * 1.15, -eh * .45);
     g.stroke();
     g.restore();
     return;
@@ -155,7 +186,7 @@ function paint(s: FaceStyle, kind: FaceKind): HTMLCanvasElement {
 
   if (s.eyes !== false) {
     for (const side of [-1, 1]) {
-      const [ex, ey] = toCanvas(side * .4, -.02);
+      const [ex, ey] = toCanvas(side * (LOOK === "toy" ? .43 : .4), LOOK === "toy" ? -.1 : -.02);
       eye(g, ex, ey, side, s, kind);
       // brows
       const [bx, by] = toCanvas(side * .4, .46);
@@ -165,7 +196,7 @@ function paint(s: FaceStyle, kind: FaceKind): HTMLCanvasElement {
       g.rotate(-angle * side);
       g.strokeStyle = ink;
       g.lineCap = "round";
-      g.lineWidth = 11;
+      g.lineWidth = LOOK === "toy" ? 7 : 11;
       g.beginPath();
       g.moveTo(-42, 6);
       g.quadraticCurveTo(0, -10, 42, 3);

@@ -3,6 +3,7 @@ import { renderBoard } from "./board";
 import { TrainScene } from "./scene";
 import { BEATS, SIGNATURE_SKILLS } from "./choreography";
 import { CREW_IDS, avatar, crewProfile, isCrew, loadCrew, sourceLabel } from "./crew";
+import { placeFor } from "./stage/places";
 import type { Brief, CrewProfile, HeistEvent, IndexEntry } from "./types";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -69,10 +70,6 @@ function logLine(text: string, crew: string, event: HeistEvent) {
 
 function resetLog(message: string) {
   logBox.replaceChildren();
-  hud.style.removeProperty("--agent");
-  hudAgent.textContent = "NIGHT LINE";
-  hudAction.textContent = "Ga số 09";
-  hudTarget.textContent = "";
   logEmpty.textContent = message;
   logEmpty.hidden = false;
   activeCrew?.classList.remove("active");
@@ -99,7 +96,21 @@ function updatePlayback(done: number, total: number) {
   }
 }
 
+const curtain = $("#curtain");
 const scene = new TrainScene($<HTMLCanvasElement>("#scene"), {
+  onCurtain: card => {
+    if (card) {
+      $("#curtain-title").textContent = card.title;
+      $("#curtain-caption").textContent = card.caption;
+    }
+    curtain.classList.toggle("down", !!card);
+  },
+  onCaption: (agent, action, target) => {
+    hud.style.removeProperty("--agent");
+    hudAgent.textContent = agent;
+    hudAction.textContent = action;
+    hudTarget.textContent = target;
+  },
   onLog: logLine,
   onPublish: () => {
     if (!motion.matches) board.animate(
@@ -173,7 +184,8 @@ async function show(date: string) {
     renderBoard(board, brief);
   }
   resetLog(events?.length ? "Bấm Phát lại để theo dõi phi vụ." : "Chuyến này chưa có sự kiện để phát lại.");
-  scene.load(events ?? []);
+  scene.load(events ?? [], date);
+  $("#heist-title").textContent = `Phi vụ · ${placeFor(date).name}`;
   const url = new URL(location.href);
   url.searchParams.set("date", date);
   history.replaceState(null, "", url);
@@ -197,7 +209,7 @@ async function fillDates(selected?: string) {
   for (const e of index ?? []) {
     const o = document.createElement("option");
     o.value = e.date;
-    o.textContent = `${e.date} · ${e.count} tin${e.sample ? " (mẫu)" : ""}`;
+    o.textContent = `${e.date} · ${placeFor(e.date).name} · ${e.count} tin${e.sample ? " (mẫu)" : ""}`;
     pick.append(o);
   }
   const date = index?.find(e => e.date === selected)?.date ?? index?.[0]?.date;
@@ -222,7 +234,8 @@ async function tryLive(): Promise<boolean> {
   boardNote(`Phi vụ ${state.day} đang diễn ra. Bản tin lên bảng khi VEGA viết xong và NOIR kiểm xong.`);
   board.removeAttribute("aria-busy");
   document.body.classList.add("live");
-  scene.startLive();
+  scene.startLive(state.day);
+  $("#heist-title").textContent = `Phi vụ · ${placeFor(state.day).name}`;
   showExplore(false);
 
   const source = new EventSource(`${base}/events?after=0`);
@@ -269,7 +282,7 @@ async function main() {
   for (const e of index ?? []) {
     const o = document.createElement("option");
     o.value = e.date;
-    o.textContent = `${e.date} · ${e.count} tin${e.sample ? " (mẫu)" : ""}`;
+    o.textContent = `${e.date} · ${placeFor(e.date).name} · ${e.count} tin${e.sample ? " (mẫu)" : ""}`;
     pick.append(o);
   }
   pick.onchange = () => show(pick.value);

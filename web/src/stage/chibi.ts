@@ -219,9 +219,12 @@ function buildCharacter(name: string, look: Appearance, id?: CrewId): Rig {
     case "noir":
       orb(head, trim, 0, .36, -.062, .398, .24, .362);
       box(head, fabric, 0, .292, .088, .813, .09, .604, true).rotation.z = -.08;
-      orb(head, silver, -.197, -.034, .488, .125, .131, .040);
-      orb(head, fabric, -.197, -.034, .522, .098, .105, .027);
-      orb(head, pulse, -.218, .004, .546, .027, .031, .009);
+      // a brass monocle: a ring with clear glass, the eye visible behind it
+      part(head, new T.TorusGeometry(.118, .016, 10, 32), metal("#c9a35a", .35), -.197, -.07, .5);
+      part(head, new T.CircleGeometry(.11, 28), new T.MeshPhysicalMaterial({
+        color: "#dff3ff", transparent: true, opacity: .22, roughness: .05, clearcoat: 1, depthWrite: false,
+      }), -.197, -.07, .512);
+      part(head, new T.CylinderGeometry(.006, .006, .35, 6), metal("#c9a35a", .35), -.28, -.24, .47).rotation.z = .4;
       box(body, pulse, .248, 1.14, .326, .08, .124, .023, true);
       break;
     case "vega":
@@ -323,6 +326,21 @@ const GESTURES: Record<Action, [left: number, right: number, tilt: number, crouc
   approve: [-1.14, -1.85, -.12, -.04],
   publish: [-2.28, -2.28, -.10, -.12],
 };
+
+/** Sit down (on a couch, a bench): legs forward, a little breathing sway. Apply after poseRig. */
+export function sit(rig: Rig, clock: number) {
+  rig.body.position.y = -.17 + Math.sin(clock * 1.65) * .012;
+  rig.body.rotation.x = -.06;
+  rig.legs.forEach(({ upper, lower }) => {
+    upper.rotation.x = -1.3;
+    lower.rotation.x = 1.3;
+  });
+  rig.arms.forEach(({ upper, lower }, i) => {
+    upper.rotation.x = -.35;
+    upper.rotation.z = (i ? 1 : -1) * .18;
+    lower.rotation.x = -.45;
+  });
+}
 
 // The face an action puts on.
 const MOOD: Partial<Record<Action, FaceKind>> = {

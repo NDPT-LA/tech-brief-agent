@@ -3,20 +3,20 @@ import { CREW_IDS, crewProfile, isCrew, sourceLabel, type CrewId } from "./crew"
 import { BEATS, clamp, ease } from "./choreography";
 import type { HeistEvent } from "./types";
 import { StageView, type StageActor, type StageBeat } from "./stage/view";
-import { FENCE_X, GATE_X, TERMINALS, TERMINAL_Z } from "./stage/world";
+import { HEISTS, HIDEOUT, placeFor, type Layout, type Place } from "./stage/places";
 
-const ROSTER: Record<CrewId, [number, number]> = {
-  kitsu: [-8.9, 2.3],
-  doc: [-6.0, -.9],
-  patch: [-2.9, 1.0],
-  ghost: [-.8, -1.0],
-  lens: [2.3, .9],
-  riot: [4.8, -1.1],
-  wire: [6.7, 1.3],
-  moth: [FENCE_X, 2.4],
-  vega: [10.7, -1.2],
-  noir: [12.4, 2.5],
+// Without WebGL nothing is drawn, but beats still need somewhere to go.
+const NO_STAGE: Layout = {
+  roster: Object.fromEntries(CREW_IDS.map((id, i) => [id, [i * 2 - 9, 1]])) as Layout["roster"],
+  terminals: [[-9, -3], [-3, -3], [3, -3], [9, -3]], work: [1, -.2], entry: [-10, 3], backstage: [12, 3],
+  dropoff: [9.7, 2.4], bounds: [-14, 14, -2, 8], stage: [-2, 4], overview: { focus: [0, -1], distance: 27, angle: .3, pitch: .5 },
 };
+
+/** The night, in phases: the hideout, the briefing, the cut to the place, the job, back home. */
+type Phase = "base" | "briefing" | "deploy" | "heist" | "wrap";
+const BRIEFING_S = 2.6;
+const CURTAIN_S = 1.1;
+const WRAP_S = 2.2;
 
 interface Actor extends StageActor { bag: number }
 
@@ -32,6 +32,10 @@ interface Beat {
 }
 
 interface SceneHooks {
+  /** The curtain between places: a title card while down, null when it lifts. */
+  onCurtain?: (card: { title: string; caption: string } | null) => void;
+  /** What the stage is about when no beat is playing (the HUD). */
+  onCaption?: (agent: string, action: string, target: string) => void;
   onLog?: (text: string, crew: string, event: HeistEvent) => void;
   onPublish?: () => void;
   onProgress?: (done: number, total: number) => void;
@@ -43,8 +47,11 @@ const direction = (from: Vector3, to: Vector3) => Math.atan2(to.x - from.x, to.z
 
 export class TrainScene {
   private actors = new Map<CrewId, Actor>(CREW_IDS.map(id => [id, {
-    id, position: point(...ROSTER[id]), heading: .3, joined: false, bag: 0,
+    id, position: point(0, 0), heading: .3, joined: false, bag: 0,
   }]));
+  private place: Place = HEISTS[0];
+  private phase: Phase = "base";
+  private phaseTime = 0;
   private stations = new Map<string, Vector3>();
   private view: StageView | null = null;
   private hasContext = false;
@@ -85,18 +92,23 @@ export class TrainScene {
 
   get isPlaying() { return this.playing; }
   get isExploring() { return this.view?.exploring ?? false; }
-  get finished() { return !this.live && this.cursor >= this.events.length && !this.beat; }
+  get finished() { return !this.live && this.cursor >= this.events.length && !this.beat && this.phase === "base"; }
   get isLive() { return this.live; }
+  get placeName() { return this.place.name; }
 
-  load(events: HeistEvent[]) {
+  private get layout(): Layout { return this.view?.layout ?? NO_STAGE; }
+
+  /** A night's events, played at the place its date belongs to. */
+  load(events: HeistEvent[], date?: string) {
     this.live = false;
     this.events = events;
+    this.place = date ? placeFor(date) : HEISTS[0];
     this.reset();
   }
 
   /** Live mode: the scene starts empty and plays each event as `append` delivers it. */
-  startLive() {
-    this.load([]);
+  startLive(date?: string) {
+    this.load([], date);
     this.live = true;
     this.playing = true;
     this.report();
@@ -118,14 +130,75 @@ export class TrainScene {
     this.playing = false;
     this.cursor = this.stationCursor = 0;
     this.beat = null;
-    this.stations.clear();
+    this.goHome();
+    this.report();
+  }
+
+  /** Everyone back at the hideout, about their own business. */
+  private goHome() {
+    this.phase = "base";
+    this.phaseTime = 0;
+    this.view?.setPlace(HIDEOUT);
+    const layout = this.layout;
     for (const actor of this.actors.values()) {
-      actor.position.copy(point(...ROSTER[actor.id]));
+      actor.position.copy(point(...layout.roster[actor.id]));
+      actor.heading = .3;
+      actor.joined = true;
+      actor.bag = 0;
+    }
+    this.hooks.onCaption?.("NIGHT LINE", HIDEOUT.name, this.events.length ? `Phi vụ kế tiếp: ${this.place.name}` : HIDEOUT.caption);
+  }
+
+  /** The cut to the job's place: the crew starts off stage and comes in as the night's events say. */
+  private goOut() {
+    this.view?.setPlace(this.place);
+    this.stations.clear();
+    this.stationCursor = 0;
+    const layout = this.layout;
+    for (const actor of this.actors.values()) {
+      actor.position.copy(point(...layout.roster[actor.id]));
       actor.heading = .3;
       actor.joined = false;
       actor.bag = 0;
     }
-    this.report();
+  }
+
+  /** Move through the phases around the job; false while the job itself is playing. */
+  private advancePhase(dt: number): boolean {
+    if (this.phase === "heist") {
+      if (!this.live && this.cursor >= this.events.length && !this.beat) {
+        this.phase = "wrap";
+        this.phaseTime = 0;
+        this.hooks.onCaption?.("NIGHT LINE", "Phi vụ hoàn tất", this.place.name);
+      }
+      return this.phase !== "heist";
+    }
+    if (this.phase === "base") {
+      if (this.cursor < this.events.length || (this.live && this.events.length)) {
+        this.phase = "briefing";
+        this.phaseTime = 0;
+        this.hooks.onCaption?.("VEGA", "Giao nhiệm vụ", `Mục tiêu đêm nay: ${this.place.name}`);
+      }
+      return true;
+    }
+    // the briefing follows the playback speed a little; the curtain always gets its full time on screen
+    this.phaseTime += this.phase === "briefing" ? dt * Math.min(2, Math.max(1, this.speed)) : dt;
+    if (this.phase === "briefing" && this.phaseTime >= BRIEFING_S) {
+      this.phase = "deploy";
+      this.phaseTime = 0;
+      this.hooks.onCurtain?.({ title: this.place.name, caption: this.place.caption });
+    } else if (this.phase === "deploy" && this.phaseTime >= CURTAIN_S) {
+      this.goOut();
+      this.phase = "heist";
+      this.hooks.onCurtain?.(null);
+    } else if (this.phase === "wrap" && this.phaseTime >= WRAP_S) {
+      this.hooks.onCurtain?.({ title: HIDEOUT.name, caption: "Về căn cứ" });
+      setTimeout(() => this.hooks.onCurtain?.(null), CURTAIN_S * 1000);
+      this.goHome();
+      this.playing = false;
+      this.report();
+    }
+    return true;
   }
 
   setExplore(enabled: boolean) {
@@ -141,7 +214,8 @@ export class TrainScene {
   }
 
   play() {
-    if (this.finished) return;
+    if (this.finished && !this.events.length) return;
+    if (this.finished) this.reset();
     this.setExplore(false);
     this.playing = true;
     this.report();
@@ -155,12 +229,18 @@ export class TrainScene {
   skip() {
     this.view?.clearPreview();
     // play out what has arrived; live, the scene then keeps waiting for the next event
+    if (this.phase === "base" || this.phase === "briefing" || this.phase === "deploy") this.goOut();
+    this.phase = "heist";
+    this.hooks.onCurtain?.(null);
     while (this.beat || this.cursor < this.events.length) {
       if (this.beat) this.settle();
       else this.beat = this.start(this.events[this.cursor++]);
     }
     if (this.live) this.report();
-    else this.pause();
+    else {
+      this.goHome();
+      this.pause();
+    }
   }
 
   private report() {
@@ -172,10 +252,17 @@ export class TrainScene {
     if (!key) return undefined;
     let station = this.stations.get(key);
     if (!station) {
-      station = point(TERMINALS[this.stationCursor++ % TERMINALS.length], TERMINAL_Z);
+      const terminals = this.layout.terminals;
+      station = point(...terminals[this.stationCursor++ % terminals.length]);
       this.stations.set(key, station);
     }
     return station;
+  }
+
+  /** Where a scout stands to work a terminal. */
+  private workAt(station: Vector3) {
+    const [dx, dz] = this.layout.work;
+    return point(station.x + dx, station.z + dz);
   }
 
   private start(event: HeistEvent): Beat | null {
@@ -203,16 +290,14 @@ export class TrainScene {
 
     switch (action) {
       case "enter":
-        from = scout ? point(GATE_X, 3.4) : point(12.5, 3.1);
-        to = scout ? point(ROSTER[actor.id][0], -.78)
-          : actor.id === "noir" ? point(11.55, 2.42)
-          : point(actor.id === "moth" ? 8.5 : 10.0, 2.1);
+        from = point(...(scout ? this.layout.entry : this.layout.backstage));
+        to = point(...this.layout.roster[actor.id]);
         target = to.clone();
         const purpose = { pass: "chuyến rà nguồn", mail: "xử lý tin nhắn", fence: "kiểm định nguồn", draft: "soạn bản nháp", audit: "kiểm toán bản nháp" };
-        log = event.kind ? `${name} bắt đầu ${purpose[event.kind]}.` : `${name} lên tàu.`;
+        log = event.kind ? `${name} bắt đầu ${purpose[event.kind]}.` : `${name} vào vị trí.`;
         break;
       case "approach":
-        if (station) to = point(station.x + .99, TERMINAL_Z - .2);
+        if (station) to = this.workAt(station);
         log = `${name} tiếp cận ${label}.`;
         break;
       case "seed":
@@ -225,19 +310,20 @@ export class TrainScene {
         log = `${name} bị chặn ở ${label}.`;
         break;
       case "peek":
-        if (station) to = point(station.x + .99, TERMINAL_Z - .2);
+        if (station) to = this.workAt(station);
         log = `${name} đọc hồ sơ: ${title}`;
         break;
       case "grab":
-        if (station) to = point(station.x + .99, TERMINAL_Z - .2);
+        if (station) to = this.workAt(station);
         log = `${name} thu thập: ${title}${score ? ` ★${score}` : ""}`;
         break;
       case "exit":
-        to = point(...ROSTER[actor.id]);
+        to = point(...this.layout.roster[actor.id]);
         if (scout && actor.bag) {
           const slot = CREW_IDS.indexOf(actor.id);
-          to = point(FENCE_X - 1.65 - slot % 3 * 1.35, 2.52 + Math.floor(slot / 3) * 1.18);
-          target = point(FENCE_X, 2.4);
+          const [fx, fz] = this.layout.dropoff;
+          to = point(fx - 1.65 - slot % 3 * 1.35, fz + .12 + Math.floor(slot / 3) * 1.18);
+          target = point(fx, fz);
         } else target = to.clone();
         log = scout
           ? `${name} rút về điểm hẹn${actor.bag ? ` với ${actor.bag} món` : ""}.`
@@ -323,8 +409,8 @@ export class TrainScene {
     const dt = Math.min(.065, (time - (this.last || time)) / 1000);
     this.last = time;
     const reduced = this.motion.matches;
-    if (this.playing || this.isExploring) this.clock += dt;
-    if (this.playing && (this.visible || !this.hasContext)) {
+    this.clock += dt; // the hideout lives on between jobs
+    if (this.playing && (this.visible || !this.hasContext) && !this.advancePhase(dt)) {
       if (this.beat) {
         // live: when events arrive faster than they play (a scout casing many targets at once), catch up
         const backlog = this.live ? this.events.length - this.cursor : 0;
@@ -335,11 +421,11 @@ export class TrainScene {
         this.beat = this.start(this.events[this.cursor++]);
         this.report();
       }
-      if (this.finished) this.pause();
     }
     if (this.view && this.visible) {
-      this.visual = this.renderBeat(reduced);
-      this.view.render(this.actors.values(), this.visual, dt, this.clock, reduced, this.cursor === 0);
+      this.visual = this.phase === "heist" || this.phase === "wrap" ? this.renderBeat(reduced) : null;
+      this.view.render(this.actors.values(), this.visual, dt, this.clock, reduced,
+        this.phase === "base" || this.phase === "briefing");
     }
     requestAnimationFrame(this.frame);
   };

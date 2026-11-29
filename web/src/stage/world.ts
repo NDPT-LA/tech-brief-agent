@@ -1,5 +1,7 @@
 import * as T from "three";
 import { batchRigidMeshes, box, glow, metal, orb, part, sign } from "./meshes";
+import { buildCrowd } from "./crowd";
+import type { Built, XZ } from "./places";
 
 export const TERMINALS = [-9, -3, 3, 9];
 export const TERMINAL_Z = -2.95;
@@ -95,7 +97,7 @@ function buildPlatform(station: T.Group) {
   box(station, navy, 0, -.95, -6.8, 64, .55, 8.5);
 }
 
-function buildSkyline(city: T.Group) {
+export function buildSkyline(city: T.Group) {
   const walls = ["#222544", "#242c51", "#30335e", "#34375d"].map(color => metal(color));
   for (let i = 0; i < 27; i++) {
     const x = (i - 13) * 3.12;
@@ -115,23 +117,16 @@ function buildSkyline(city: T.Group) {
   orb(city, moon, -19, 14, -42, 3.1);
 }
 
-export function buildWorld(scene: T.Scene) {
-  scene.background = new T.Color("#291f49");
-  scene.fog = new T.FogExp2("#30264e", .023);
-  scene.add(new T.HemisphereLight("#d7e4ff", "#794375", 2.35));
-  const key = new T.DirectionalLight("#ffe7ef", 2.55);
-  key.position.set(-6, 13, 12);
-  scene.add(key);
-  const rim = new T.DirectionalLight("#91d8ff", 1.65);
-  rim.position.set(5, 5, -10);
-  scene.add(rim);
-
+/** The night train: the car, the platform, the skyline, the passengers. */
+export function buildTrain(): Built {
+  const scene = new T.Group();
   const world = new T.Group();
   buildSkyline(world);
   buildCar(world);
   buildPlatform(world);
   batchRigidMeshes(world);
   scene.add(world);
+  const updateCrowd = buildCrowd(scene);
 
   const terminal = new T.Group();
   for (const x of TERMINALS) {
@@ -153,12 +148,26 @@ export function buildWorld(scene: T.Scene) {
     scene.add(ship);
     return ship;
   });
-  return (time: number) => {
+  const update = (time: number) => {
     ships.forEach((ship, i) => {
       const wave = .16 * time + i * 2.2;
       ship.position.x = Math.sin(wave) * (i ? 25 : 20);
       ship.position.y = 4.6 + i * 1.5 + Math.sin(wave * 3) * .32;
       ship.rotation.z = Math.cos(wave) * .12;
     });
+    updateCrowd(time);
+  };
+  const terminals = TERMINALS.map(x => [x, TERMINAL_Z] as XZ);
+  return {
+    group: scene, update,
+    layout: {
+      roster: {
+        kitsu: [-8.9, 2.3], doc: [-6.0, -.9], patch: [-2.9, 1.0], ghost: [-.8, -1.0], lens: [2.3, .9],
+        riot: [4.8, -1.1], wire: [6.7, 1.3], moth: [FENCE_X - 1.2, 2.1], vega: [10.0, 2.1], noir: [11.55, 2.42],
+      },
+      terminals, work: [.99, -.2], entry: [GATE_X, 3.4], backstage: [12.5, 3.1], dropoff: [FENCE_X, 2.4],
+      bounds: [-14.9, 14.9, -2.29, 7.96], stage: [-2, 4.1],
+      overview: { focus: [0, -1], distance: 27, angle: .33, pitch: .53 },
+    },
   };
 }

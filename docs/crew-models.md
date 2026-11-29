@@ -11,8 +11,8 @@ The designs below are the crew's own. Use other people's art only as a mood refe
 3. **Budget.** Remesh to **15k–25k triangles** and **one 1024–2048 px texture** (base colour; normal map optional). 200k-face models are far too heavy for ten characters on a web page.
 4. **Rig + animate.** Use the tool's auto-rig (humanoid), or upload to Mixamo. Export these clips, named exactly:
    `idle`, `walk`, `run`, `interact` (reaching / picking something up), `type` (working at a terminal), `cheer`, `angry` (or a head shake), `sit` (lounging, for the hideout). Missing clips are fine: the site falls back to `idle`.
-5. **Export** binary glTF (`.glb`), Y-up, 1 unit = 1 m, character about 1 m tall, facing +Z, feet at the origin. Draco or meshopt compression welcome.
-6. **Drop in** `web/public/models/<id>.glb` (`kitsu.glb`, `doc.glb`, …). A member without a file keeps the procedural model.
+5. **Export** binary glTF (`.glb`), Y-up, facing +Z. Size and position don't matter: the site scales the model to the crew's height and stands it on the floor. Use meshopt compression (`gltfpack -cc`) if you compress; Draco is not supported.
+6. **Drop in** `web/public/models/<id>.glb` (`kitsu.glb`, `doc.glb`, …) and add the id to `web/public/models/manifest.json` (`["kitsu", "doc"]`). A member without a model keeps the procedural one. Materials are cel/satin-shaded to match the stage; textures are kept.
 7. **Licence.** Check the tool's terms for the plan you used: many free tiers publish under CC BY (credit required) or keep rights for themselves. Put the credit line in `web/public/models/CREDITS.md`.
 
 ## Shared style (prefix every prompt with this)
@@ -40,7 +40,8 @@ Signature colour = the colour the site uses for the member (neon accents, eyes).
 
 ## Checklist before dropping a model in
 
-- [ ] ~1 m tall, feet on the ground plane, facing +Z
+- [ ] facing +Z, humanoid rig
 - [ ] 15k–25k triangles, one texture ≤ 2048 px, file ≤ 3 MB
 - [ ] clips named as above (at least `idle` and `walk`)
 - [ ] licence allows a public repository; credit added to `CREDITS.md`
+- [ ] id added to `web/public/models/manifest.json`

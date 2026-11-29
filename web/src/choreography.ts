@@ -2,7 +2,7 @@ import type { CrewId } from "./crew";
 import type { Action } from "./types";
 
 export const BEATS = {
-  enter: { label: "Lên tàu", duration: 2.05 },
+  enter: { label: "Vào vị trí", duration: 2.05 },
   approach: { label: "Tiếp cận nguồn", duration: 1.95 },
   seed: { label: "Lưu dấu nguồn", duration: 2.1 },
   case: { label: "Rà nguồn", duration: 2.25 },

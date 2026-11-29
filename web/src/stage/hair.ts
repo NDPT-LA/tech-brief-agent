@@ -1,6 +1,6 @@
 import * as T from "three";
 import type { CrewId } from "../crew";
-import { orb, part } from "./meshes";
+import { LOOK, orb, part } from "./meshes";
 
 type Point = [x: number, y: number, z: number];
 
@@ -28,7 +28,7 @@ function strand(head: T.Group, material: T.Material, points: [Point, Point, Poin
 
 // The hair cap (an ellipsoid on the head, see chibi.ts) and the face in front of it, in head space.
 const CAP = { x: 0, y: .075, z: -.055, rx: .57, ry: .506, rz: .468 };
-const FACE = { y: -.033, z: .091, ry: .436, rz: .387 };
+const FACE = { y: -.033, z: .091, rx: .477, ry: .436, rz: .387 };
 
 /** A point on the hair cap at (x, y), pushed out by `lift`. */
 function onCap(x: number, y: number, lift = 0): Point {
@@ -54,8 +54,47 @@ interface Fringe {
   sideTip?: number;
 }
 
+/**
+ * Toy-figure hair: the fringe moulded in one piece, like a vinyl figure's. A shell over the face whose lower
+ * edge waves into locks (tips at `tip`), dropping lower at the sides to frame the cheeks, optionally swept.
+ */
+function moldedFringe(head: T.Group, hair: T.Material, f: Fringe) {
+  const geometry = new T.SphereGeometry(1, 64, 40, Math.PI / 2 - 1.3, 2.6, 0, 1.9);
+  const position = geometry.getAttribute("position");
+  const waves = Math.max(2, Math.round(f.count / 1.6));
+  const sweep = f.sweep ?? 0;
+  const local = (y: number) => (y - FACE.y) / (FACE.ry * 1.07); // head-space height -> unit sphere
+  const tipY = local(f.tip ?? .2);
+  const sideY = local(f.sides ? (f.sideTip ?? -.3) : (f.tip ?? .2) - .05);
+  const depth = .17;
+  for (let i = 0; i < position.count; i++) {
+    let x = position.getX(i);
+    let y = position.getY(i);
+    let z = position.getZ(i);
+    const a = Math.atan2(x, z); // 0 at the front
+    const u = a / 1.3; // -1..1 across the patch
+    const wave = .5 - .5 * Math.cos(2 * Math.PI * (u * waves / 2 + .5 + sweep * .8));
+    const side = T.MathUtils.smoothstep(Math.abs(u), .55, .95);
+    const edge = T.MathUtils.lerp(tipY + depth * wave ** .8 + sweep * u * .25, sideY, side);
+    const theta = Math.acos(T.MathUtils.clamp(y, -1, 1));
+    const limit = Math.acos(T.MathUtils.clamp(edge, -.98, .98));
+    if (theta > limit) { // slide the vertex along the sphere up to the edge: a clean moulded rim
+      const r = Math.sin(limit);
+      x = r * Math.sin(a);
+      y = Math.cos(limit);
+      z = r * Math.cos(a);
+    }
+    position.setXYZ(i, x * FACE.rx * 1.08, FACE.y + y * FACE.ry * 1.07, FACE.z + z * FACE.rz * 1.1);
+  }
+  geometry.computeVertexNormals();
+  const material = (hair as T.MeshPhysicalMaterial).clone();
+  material.side = T.DoubleSide;
+  part(head, geometry, material, 0, 0, 0);
+}
+
 /** Anime bangs: tapered locks from the crown over the forehead, pointed tips, optional side locks. */
 function fringe(head: T.Group, hair: T.Material, sheen: T.Material, f: Fringe) {
+  if (LOOK === "toy") return moldedFringe(head, hair, f);
   const spread = f.spread ?? .4;
   const tip = f.tip ?? .2;
   const sweep = f.sweep ?? 0;
@@ -86,6 +125,7 @@ function fringe(head: T.Group, hair: T.Material, sheen: T.Material, f: Fringe) {
 
 /** The light band anime hair catches near the crown, broken into dashes. */
 function shine(head: T.Group, sheen: T.Material, y = .37, span = .34) {
+  if (LOOK === "toy") return; // the clearcoat already gives the vinyl its highlight
   for (const [a, b] of [[-span, -span * .45], [-span * .25, span * .25], [span * .45, span]]) {
     strand(head, sheen, [onCap(a, y, .025), onCap(a + (b - a) / 3, y + .025, .03),
       onCap(a + (b - a) * 2 / 3, y + .025, .03), onCap(b, y, .025)], .028);
@@ -93,6 +133,7 @@ function shine(head: T.Group, sheen: T.Material, y = .37, span = .34) {
 }
 
 export function shapeHair(head: T.Group, id: CrewId, hair: T.Material, sheen: T.Material) {
+  if (LOOK === "toy") sheen = hair; // one moulded colour, like a vinyl figure
   const lock = (points: [Point, Point, Point, Point], width: number, light = false) =>
     strand(head, light ? sheen : hair, points, width);
   switch (id) {

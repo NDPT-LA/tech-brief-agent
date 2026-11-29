@@ -10,34 +10,54 @@ export const metal = (color: T.ColorRepresentation, roughness = .68) =>
   new T.MeshStandardMaterial({ color, roughness, metalness: .12 });
 
 // Cel shading for the characters: three flat bands of light instead of a plastic gradient.
-const ramp = (() => {
+export const toonRamp = (() => {
   const texture = new T.DataTexture(new Uint8Array([105, 105, 105, 255, 190, 190, 190, 255, 255, 255, 255, 255]), 3, 1);
   texture.minFilter = texture.magFilter = T.NearestFilter;
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
   return texture;
 })();
-export const toon = (color: T.ColorRepresentation, _roughness?: number) =>
-  new T.MeshToonMaterial({ color, gradientMap: ramp });
+/**
+ * The crew's look. "toy": smooth glossy vinyl figures on a miniature diorama (the default);
+ * "cel": three flat bands of light and ink outlines (anime). `?look=cel` switches for comparison.
+ */
+export const LOOK: "toy" | "cel" = new URL(location.href).searchParams.get("look") === "cel" ? "cel" : "toy";
+
+export const toon = (color: T.ColorRepresentation, roughness = .5): T.MeshToonMaterial | T.MeshPhysicalMaterial =>
+  LOOK === "cel"
+    ? new T.MeshToonMaterial({ color, gradientMap: toonRamp })
+    : new T.MeshPhysicalMaterial({ // satin, not glossy: a worn figure under neon
+      color, roughness: T.MathUtils.clamp(roughness * 1.1, .55, .82), metalness: 0,
+      clearcoat: .1, clearcoatRoughness: .6, sheen: .18, sheenRoughness: .8, sheenColor: new T.Color("#ffd6f0"),
+    });
 
 // Ink outlines (inverted hull): a back-face copy pushed out along the normals in view space,
 // thicker with distance so the line stays about the same width on screen.
-const outline = new T.ShaderMaterial({
-  uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, {
-    ink: { value: new T.Color("#120b22") }, base: { value: .0055 }, grow: { value: .00105 },
-  }]),
-  vertexShader: `
+const outlineUniforms = () => T.UniformsUtils.merge([T.UniformsLib.fog, {
+  ink: { value: new T.Color("#120b22") }, base: { value: .0055 }, grow: { value: .00105 },
+}]);
+// Works for rigid and skinned meshes: three defines USE_SKINNING for a SkinnedMesh.
+const outlineVertex = `
     uniform float base;
     uniform float grow;
     #include <common>
+    #include <skinning_pars_vertex>
     #include <fog_pars_vertex>
     void main() {
-      vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-      vec3 n = normalize(normalMatrix * normal);
+      #include <beginnormal_vertex>
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <begin_vertex>
+      #include <skinning_vertex>
+      vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+      vec3 n = normalize(normalMatrix * objectNormal);
       mvPosition.xyz += n * (base + grow * -mvPosition.z);
       gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
-    }`,
+    }`;
+const outline = new T.ShaderMaterial({
+  uniforms: outlineUniforms(),
+  vertexShader: outlineVertex,
   fragmentShader: `
     uniform vec3 ink;
     #include <common>
@@ -54,6 +74,7 @@ const outline = new T.ShaderMaterial({
 
 /** Outline every lit mesh under `root` (not glows, decals or anything marked noOutline). */
 export function inkOutlines(root: T.Object3D) {
+  if (LOOK !== "cel") return; // the toy look has no ink lines
   const meshes: T.Mesh[] = [];
   root.traverse(node => {
     if (!(node instanceof T.Mesh) || node.userData.noOutline || node.userData.isOutline) return;
@@ -63,6 +84,19 @@ export function inkOutlines(root: T.Object3D) {
     meshes.push(node);
   });
   for (const mesh of meshes) {
+    if (mesh instanceof T.SkinnedMesh) {
+      // a skinned hull bound to the same skeleton, beside the mesh, so it bends with the animation
+      const hull = new T.SkinnedMesh(mesh.geometry, outline);
+      hull.bind(mesh.skeleton, mesh.bindMatrix);
+      hull.position.copy(mesh.position);
+      hull.quaternion.copy(mesh.quaternion);
+      hull.scale.copy(mesh.scale);
+      hull.userData.isOutline = true;
+      hull.frustumCulled = false;
+      hull.raycast = () => {};
+      mesh.parent?.add(hull);
+      continue;
+    }
     const hull = new T.Mesh(mesh.geometry, outline);
     hull.userData.isOutline = true;
     hull.raycast = () => {};
