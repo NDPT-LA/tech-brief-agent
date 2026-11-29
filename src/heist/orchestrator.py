@@ -40,7 +40,7 @@ def log(who: str, msg: str) -> None:
 @dataclass
 class Settings:
     language: str = "vi"
-    since_hours: float = 48
+    since_hours: float = 72
     max_items: int = 12
     max_stash_per_scout: int = 8
     max_reads_per_scout: int = 6
@@ -229,7 +229,12 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
     costs = [r.cost_usd for r in results]
     brief.stats.cost_usd = round(sum(c for c in costs if c is not None), 4) if None not in costs else None
     out = export(day, s, store, brief)
-    store.remember(day)
+    store.remember(day, unfinished={r.member for r in results if r.stop_reason != "end_turn"})
+    failed = [f"{r.member}: {r.error or r.stop_reason}" for r in results if r.stop_reason != "end_turn"]
+    if failed:
+        log("job", "members that did not finish: " + "; ".join(failed))
+        if os.environ.get("GITHUB_ACTIONS"):  # a visible warning on the run, which still commits what it got
+            print(f"::warning title=heist::{len(failed)} crew member(s) did not finish: " + "; ".join(failed)[:900])
     summary = {"day": day, "brief": str(out), "members": [r.__dict__ for r in results]}
     (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     log("job", f"published {out} — {len(brief.items)} stories, cost ${brief.stats.cost_usd}")

@@ -2,7 +2,8 @@
 
 [run]
 language = "vi"              # language of the brief: vi | en
-since_hours = 48             # dated items newer than this count as new (seen.json stops repeats)
+since_hours = 72             # dated items newer than this count as new (seen.json stops repeats);
+                             # 72 h so a Monday run still sees Friday's posts
 max_items = 12               # stories in the brief
 max_stash_per_scout = 8
 max_reads_per_scout = 3      # read_article calls per scout
@@ -29,6 +30,9 @@ fixer = "gemini-editor"
 [providers.gemini-scout]
 preset = "gemini"            # reads GEMINI_API_KEY (free key: https://aistudio.google.com/apikey)
 model = "gemini-3.5-flash"
+# Gemini streams parallel tool calls with one shared `index`, which harness's
+# stream reader merges into one broken call. Non-streamed replies list them apart.
+stream = false
 reasoning_effort = "low"
 max_tokens = 8192
 clearance = "restricted"
@@ -38,6 +42,7 @@ price_output = 0
 [providers.gemini-editor]
 preset = "gemini"
 model = "gemini-3.8-flash"
+stream = false
 reasoning_effort = "medium"
 max_tokens = 16384
 clearance = "restricted"

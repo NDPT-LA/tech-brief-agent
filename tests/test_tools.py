@@ -114,3 +114,11 @@ def test_fetch_failure_is_reported_not_raised(store):
     k = HeistTools("kitsu", store, TARGETS, fetch=boom)
     assert "Could not reach Lab" in k.case_target("lab")
     assert store.events()[-1]["action"] == "bust"
+
+
+def test_remember_skips_unjudged_items_of_unfinished_members(store, tmp_path):
+    tools(store).case_target("lab")  # kitsu cases https://lab.example/a, then fails
+    store.remember("2026-11-29", unfinished={"kitsu"})
+    assert "https://lab.example/a" not in Store(tmp_path / "r2", tmp_path / "data").seen
+    store.remember("2026-11-29")
+    assert "https://lab.example/a" in Store(tmp_path / "r3", tmp_path / "data").seen

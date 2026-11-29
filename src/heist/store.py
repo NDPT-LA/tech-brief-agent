@@ -190,9 +190,15 @@ class Store:
         return self.get(lid)
 
     # -- end of run --------------------------------------------------------------------
-    def remember(self, day: str) -> None:
-        """Mark everything cased this run as seen, so tomorrow's run skips it."""
-        urls = [r["url"] for r in self.db.execute("SELECT url FROM loot")]
+    def remember(self, day: str, unfinished: Iterable[str] = ()) -> None:
+        """Mark what the crew handled this run as seen, so tomorrow's run skips it.
+
+        Items still `cased` by a member that did not finish (an error, a quota,
+        the turn limit) were never judged: they stay unseen and come back next run.
+        """
+        skip = set(unfinished)
+        rows = self.db.execute("SELECT url, status, crew FROM loot")
+        urls = [r["url"] for r in rows if not (r["status"] == "cased" and r["crew"] in skip)]
         self.seen.add(urls, day)
         self.seen.targets |= {r["target"] for r in self.db.execute("SELECT target FROM seeded")}
         self.seen.save(day)
