@@ -133,3 +133,17 @@ def test_undated_feed_is_seeded_but_trending_is_reported(store):
     assert "First visit" in tools(store).case_target("nodate")
     out = tools(store, "riot").case_target("trend")
     assert '"tier": "community"' in out and "org/m" in out
+
+
+def test_only_settled_loot_is_remembered(store, tmp_path):
+    k = tools(store)
+    k.case_target("lab")  # lab/a is fresh; kitsu finishes
+    lid = loot_id("https://lab.example/a")
+    k.stash_loot(lid, "H", "S", ["LLM"], 4, "W")
+    store.remember("2026-11-29")  # the fence never ran
+    assert "https://lab.example/a" not in Store(tmp_path / "r2", tmp_path / "data").seen
+    tools(store, "moth").clear_loot(lid)
+    store.remember("2026-11-29", published=False)  # cleared, but no brief went out
+    assert "https://lab.example/a" not in Store(tmp_path / "r3", tmp_path / "data").seen
+    store.remember("2026-11-29", published=True)
+    assert "https://lab.example/a" in Store(tmp_path / "r4", tmp_path / "data").seen

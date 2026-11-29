@@ -497,7 +497,7 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
         out = export(day, s, store, brief)
         export_crew(s, targets)
         unfinished = {r.member for r in results if r.stop_reason != "end_turn"}
-        store.remember(day, unfinished=unfinished)
+        store.remember(day, unfinished=unfinished, published=bool(brief.items))
         failed = [f"{r.member}/{r.kind}: {r.error or r.stop_reason}" for r in results if r.stop_reason != "end_turn"]
         if failed:
             log("job", "activations that did not finish: " + "; ".join(failed))

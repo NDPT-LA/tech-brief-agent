@@ -320,15 +320,26 @@ class Store:
         return [dict(r) for r in self.db.execute("SELECT * FROM audits WHERE version=? ORDER BY id", (version,))]
 
     # -- end of run --------------------------------------------------------------------
-    def remember(self, day: str, unfinished: Iterable[str] = ()) -> None:
-        """Mark what the crew handled this run as seen, so tomorrow's run skips it.
+    def remember(self, day: str, unfinished: Iterable[str] = (), published: bool = True) -> None:
+        """Mark what the crew settled this run as seen, so tomorrow's run skips it.
 
-        Items still `cased` by a member that did not finish (an error, a quota,
-        the turn limit) were never judged: they stay unseen and come back next run.
+        Only what reached a decision is remembered: seeded and dropped loot, loot a
+        scout looked at and passed over, and cleared loot if a brief went out.
+        Loot still waiting for the fence (stashed), loot cased by a member that did
+        not finish, and cleared loot of a night that published nothing come back.
         """
         skip = set(unfinished)
-        rows = self.db.execute("SELECT url, status, crew FROM loot")
-        urls = [r["url"] for r in rows if not (r["status"] == "cased" and r["crew"] in skip)]
+
+        def settled(r: Any) -> bool:
+            if r["status"] in ("seeded", "dropped"):
+                return True
+            if r["status"] == "cased":
+                return r["crew"] not in skip
+            if r["status"] == "cleared":
+                return published
+            return False  # stashed: the fence never decided
+
+        urls = [r["url"] for r in self.db.execute("SELECT url, status, crew FROM loot") if settled(r)]
         self.seen.add(urls, day)
         self.seen.targets |= {r["target"] for r in self.db.execute("SELECT target FROM seeded")}
         self.seen.save(day)
