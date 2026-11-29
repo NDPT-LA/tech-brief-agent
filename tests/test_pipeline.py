@@ -102,6 +102,7 @@ domains = ["127.0.0.1"]
     s = Settings(targets=str(targets), data_dir=str(tmp_path / "data"), runs_dir=str(tmp_path / "runs"),
                  site_data_dir=str(tmp_path / "site"), providers={"fast": {}, "editor": {}})
     m9 = loot_id(f"{site}/news/m9")
+    customer = loot_id(f"{site}/news/customer")
     entry = {"loot_id": m9, "headline": "Lab ra mắt M-9", "summary": "M-9 có context 2M token.",
              "why_it_matters": "RAG dài hơn.", "topic": "LLM"}
     scripts = {
@@ -112,12 +113,12 @@ domains = ["127.0.0.1"]
                       "topics": ["LLM"], "score": 5, "why": "lớn"})),
                   done("cased 2, stashed 1")],
         "doc": [done("no targets")], "patch": [done("no targets")], "ghost": [done("no targets")],
-        "moth": [resp("tool_use", tool_use(1, "list_loot", {"status": "stashed"})),
-                 resp("tool_use", tool_use(2, "verify_loot", {"item_id": m9})),
-                 resp("tool_use", tool_use(3, "clear_loot", {"item_id": m9})),
+        "moth": [resp("tool_use", tool_use(1, "verify_loot", {"item_id": m9})),
+                 # one turn, several calls: the batching the prompts ask for
+                 resp("tool_use", tool_use(2, "clear_loot", {"item_id": m9}),
+                      tool_use(3, "drop_loot", {"item_id": customer, "reason": "marketing"})),
                  done("cleared 1")],
-        "vega": [resp("tool_use", tool_use(1, "list_loot", {"status": "cleared"})),
-                 resp("tool_use", tool_use(2, "publish_brief", {
+        "vega": [resp("tool_use", tool_use(2, "publish_brief", {
                      "title": "M-9 lên sàn", "tldr": ["Lab ra mắt M-9"], "entries": [entry],
                      "fixer_note": "Hàng sạch."})),
                  done("published")],
@@ -138,6 +139,11 @@ domains = ["127.0.0.1"]
     assert "publish_brief" not in tools_of["moth"] and tools_of["vega"] == ["list_loot", "publish_brief",
                                                                             "read_article"]
 
+    # the fence and the fixer get their loot inline, in the task: no listing turn
+    first_task = {k: str(c.requests[0]["messages"][0]) for k, c in clients.items()}
+    assert m9 in first_task["moth"] and m9 in first_task["vega"]
+    assert "lab: Lab (feed)" in first_task["kitsu"]
+
     assert brief.title == "M-9 lên sàn"
     assert [i.url for i in brief.items] == [f"{site}/news/m9"]
     site_dir = tmp_path / "site"
@@ -146,6 +152,7 @@ domains = ["127.0.0.1"]
         {"date": "2026-11-29", "title": "M-9 lên sàn", "count": 1}]
     actions = [(e["crew"], e["action"]) for e in json.loads((site_dir / "heists" / "2026-11-29.json").read_text())]
     assert ("kitsu", "grab") in actions and ("moth", "clear") in actions and ("vega", "publish") in actions
+    assert ("moth", "drop") in actions
     assert actions[-1] == ("vega", "exit")
     seen = json.loads((tmp_path / "data" / "seen.json").read_text())["urls"]
     assert set(seen) == {f"{site}/news/m9", f"{site}/news/customer"}

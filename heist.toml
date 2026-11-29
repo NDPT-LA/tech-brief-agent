@@ -5,24 +5,47 @@ language = "vi"              # language of the brief: vi | en
 since_hours = 48             # dated items newer than this count as new (seen.json stops repeats)
 max_items = 12               # stories in the brief
 max_stash_per_scout = 8
-max_reads_per_scout = 6      # read_article calls per scout
-max_turns = 40
+max_reads_per_scout = 3      # read_article calls per scout
+max_turns = 8                # per member; the prompts aim for ~3 batched turns
+parallel = 1                 # members of a phase running at once: 1 keeps free tiers under their per-minute limit
 targets = "targets.toml"
 data_dir = "data"            # seen.json (committed: the crew's memory)
 runs_dir = "runs"            # per-run SQLite + summary (git-ignored)
 site_data_dir = "web/public/data"
 
 # Which provider each role uses.
+# Default: Gemini's free tier. It allows only ~20 requests per day per model, so the
+# scouts (~3 requests each) use one model and the fence + fixer (~5 together) another.
+# One run a day fits; several reruns on the same day can run out of quota.
 [roles]
-scout = "fast"
-fence = "fast"
-fixer = "editor"
+scout = "gemini-scout"
+fence = "gemini-editor"
+fixer = "gemini-editor"
 
-# Providers use harness's format (see NDPT-LA/harness, harness.example.toml):
-# any Anthropic model, or an OpenAI-compatible preset (ollama, gemini, openrouter, ...).
+# Providers use harness's format (see NDPT-LA/harness, harness.example.toml).
 #
 # clearance = "restricted": the crew only ever reads public web content, so a
 # stray email address or example key in a release note must not stop the run.
+[providers.gemini-scout]
+preset = "gemini"            # reads GEMINI_API_KEY (free key: https://aistudio.google.com/apikey)
+model = "gemini-3.5-flash"
+reasoning_effort = "low"
+max_tokens = 8192
+clearance = "restricted"
+price_input = 0
+price_output = 0
+
+[providers.gemini-editor]
+preset = "gemini"
+model = "gemini-3.8-flash"
+reasoning_effort = "medium"
+max_tokens = 16384
+clearance = "restricted"
+price_input = 0
+price_output = 0
+
+# Claude: set the roles to these when ANTHROPIC_API_KEY is available
+# (and raise `parallel` to 4: paid tiers have room for the scouts at once).
 [providers.fast]
 type = "anthropic"           # reads ANTHROPIC_API_KEY
 model = "claude-haiku-5-5"
@@ -39,12 +62,8 @@ max_tokens = 32000
 clearance = "restricted"
 max_retries = 4
 
-# Run everything locally instead:
+# Fully local (needs a machine with enough memory; too slow on GitHub's CPU runners):
 # [providers.local]
 # preset = "ollama"
 # model = "qwen3:14b"
 # clearance = "restricted"
-# [roles]
-# scout = "local"
-# fence = "local"
-# fixer = "local"

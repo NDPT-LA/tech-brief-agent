@@ -14,7 +14,7 @@ Topics: LLMs, agents and agent harnesses, RAG, MCP, ML, deep learning, research,
                    heist run (orchestrator)
                           │
    ┌──────────────┬───────┴──────┬──────────────┐        phase 1: in parallel
- KITSU          DOC           PATCH          GHOST       harness.Agent ×4 (fast model)
+ KITSU          DOC           PATCH          GHOST       harness.Agent ×4 (scout model)
  labs           research      frameworks     MCP/harness
    │              │              │              │
    └──── heist-mcp (one stdio process per member) ──┘    list_targets · case_target · read_article · stash_loot
@@ -52,7 +52,7 @@ Requires Python 3.11+, [uv](https://docs.astral.sh/uv/) and Node 20+.
 
 ```bash
 uv sync
-cp .env.example .env            # add ANTHROPIC_API_KEY
+cp .env.example .env            # add GEMINI_API_KEY (free: aistudio.google.com/apikey)
 
 uv run heist targets            # list the sources
 uv run heist case openai        # fetch one source, no model, nothing stored
@@ -62,11 +62,13 @@ uv run heist run --ignore-seen  # re-report everything in the window (testing)
 cd web && npm install && npm run dev
 ```
 
-Models and limits are set in [`heist.toml`](heist.toml). Providers use harness's format, so any Anthropic model works, as does any OpenAI-compatible endpoint (Ollama, Gemini, OpenRouter, …). By default the scouts and the fence use Claude Haiku and the fixer uses Claude Sonnet. Sources are listed in [`targets.toml`](targets.toml).
+Models and limits are set in [`heist.toml`](heist.toml). Providers use harness's format, so any Anthropic model works, as does any OpenAI-compatible endpoint (Ollama, Gemini, OpenRouter, …). Sources are listed in [`targets.toml`](targets.toml).
+
+By default the crew runs on **Gemini's free tier**: the scouts use `gemini-3.5-flash` and the fence and fixer use `gemini-3.8-flash`. The free tier allows about 20 requests per day per model, so the prompts make each member batch its tool calls (all `case_target` calls in one turn, all `stash_loot` calls in the next), and the fence and fixer get their loot inline in the task. A run takes about 20 requests, so one run a day fits. To use Claude instead, point `[roles]` at the `fast` / `editor` providers, set `parallel = 4` and add `ANTHROPIC_API_KEY`.
 
 ## Deploy (GitHub Actions)
 
-1. Add the repository secret `ANTHROPIC_API_KEY`.
+1. Add the repository secret `GEMINI_API_KEY` (or `ANTHROPIC_API_KEY` with the Claude roles).
 2. Settings → Pages → Source: **GitHub Actions**.
 3. `daily heist` runs at 06:00 Vietnam time (or manually from the Actions tab). It commits the brief and `seen.json`, then deploys the site. `pages` redeploys whenever `web/` changes.
 
