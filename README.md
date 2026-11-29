@@ -1,12 +1,65 @@
-# tech-brief-agent · NIGHT LINE
+<div align="center">
 
-**A crew of agents that lifts the day's AI news from official sources and posts it as a daily brief, replayed as a 3D chibi heist at a cyberpunk train station.**
+# NIGHT LINE
 
-Every morning, seven scouts work 85 sources: the labs and model makers, research blogs, arXiv, Hugging Face Daily Papers, GitHub releases of the frameworks and MCP SDKs, computer-vision projects, community signals (Hacker News, Hugging Face trending, respected practitioners' blogs and newsletters) and the tech press. A fence verifies and dedupes what they bring back, and a fixer writes the brief. The site shows the brief on a station board and replays the night's job, event by event, on a 3D night-train platform.
+**A multi-agent AI news desk, staged as a nightly heist.**
 
-Every source has a tier. **Official** sources (the maker itself) are ground truth. **Community** and **press** items are leads, taken only when they carry real news or a substantial analysis. When the same story arrives from several places, the fence keeps the most primary source.
+Ten agents, each with its own role, tools and permissions, gather the day's AI news from 85 sources, verify it,
+write it up and audit it. The result is a daily brief, which the site replays as a 3D cyberpunk heist.
 
-Topics: LLMs, agents and agent harnesses, RAG, MCP, ML, deep learning, computer vision and multimodal, research, inference infra and tooling, industry.
+[![daily heist](https://github.com/NDPT-LA/tech-brief-agent/actions/workflows/daily.yml/badge.svg)](https://github.com/NDPT-LA/tech-brief-agent/actions/workflows/daily.yml)
+[![ci](https://github.com/NDPT-LA/tech-brief-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/NDPT-LA/tech-brief-agent/actions/workflows/ci.yml)
+[![pages](https://github.com/NDPT-LA/tech-brief-agent/actions/workflows/pages.yml/badge.svg)](https://github.com/NDPT-LA/tech-brief-agent/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-2.x-6f42c1)
+![three.js](https://img.shields.io/badge/three.js-r180-000000?logo=three.js)
+
+[**Live site**](https://ndpt-la.github.io/tech-brief-agent/) · [How it works](#how-it-works) ·
+[Run it locally](#run-it-locally) · [Crew art pipeline](docs/crew-models.md)
+
+<img src="docs/images/hero.webp" alt="The NIGHT LINE site: a night train crossing a neon city" width="100%">
+
+</div>
+
+## Overview
+
+Every morning at 06:00 (UTC+7), a GitHub Actions job wakes a crew of ten LLM agents:
+
+1. **Seven scouts** work their beats in parallel: the labs and model makers, research, the training and serving
+   stacks, MCP and agents, computer vision, the community and the tech press.
+2. **MOTH, the fence**, verifies and dedupes everything they bring back.
+3. **VEGA, the fixer**, writes the brief and sends scouts after what's missing.
+4. **NOIR, the inspector**, audits every draft against the sources.
+
+The brief goes to GitHub Pages. The night's event log becomes the replay: the crew leaves its hideout for the
+day's heist location and plays out every step it really took.
+
+Topics: LLMs, agents and agent harnesses, RAG, MCP, ML and deep learning, computer vision and multimodal,
+research, inference infrastructure and tooling, industry. The site is in Vietnamese; code and docs are in English.
+
+## Highlights
+
+- **A crew, not a prompt chain.** Each activation is a fresh agent with its own context, model, tools and
+  permissions. Agents share a store and talk through MCP inboxes, never a transcript. The orchestrator wakes only
+  whoever has work.
+- **Provenance by construction.** Fetchers are plain code and return links exactly as published. The brief
+  refers to loot by id, and the store fills in each URL, source and date, so a model cannot invent a link.
+- **Trust tiers.** Official sources are ground truth; community and press items are leads. When a story arrives
+  from several places, the most primary source wins.
+- **Defence in depth.** Each layer catches what the one before it misses:
+  - tools filtered per role,
+  - HMAC crew tokens,
+  - database triggers,
+  - message grants,
+  - hard limits,
+  - token budgets.
+- **Runs on free tiers.** Every role has a chain of providers (Gemini, Groq; Claude optional). Each provider is
+  paced to its rate limit, and when one runs out the next takes over, so no single quota carries the night.
+- **The replay is the real event log.** Every tool call and message is an event, and the site animates them in a
+  3D diorama. Any past night can be replayed, and on localhost a running night can be watched live.
+- **An open, zero-cost art pipeline.** The crew is designed with FLUX.1-schnell, cut out with rembg and turned
+  into 3D figurines with TripoSR. In the browser, each figurine gets a skeleton read from its own shape.
 
 ## How it works
 
@@ -28,30 +81,27 @@ Topics: LLMs, agents and agent harnesses, RAG, MCP, ML, deep learning, computer 
   shared state: runs/<day>/heist.db (loot, drafts, audits, events) · runs/<day>/comms.sqlite3 (inboxes)
 ```
 
-- **A crew, not a chain of prompts.** Each activation is a fresh [harness](https://github.com/NDPT-LA/harness) agent with its own context, role, tools and permissions. The agents never share a transcript; they share the store and talk over [build-mcp](https://github.com/NDPT-LA/build-mcp) inboxes. The orchestrator only wakes up whoever has work: mail, loot to check, a draft to write or to audit.
-- **Feedback loops.** VEGA sends scouts on follow-ups (the paper behind a release, the community's reaction, the official source behind a press report); their finds go through MOTH like any loot. NOIR audits every draft against what the loot and the articles say; VEGA answers with a new version, and entries still flagged at the end stay off the board.
-- **Fetching is code, judging is the model.** Fetchers return links exactly as the source published them. `publish_brief` takes loot ids and fills in each URL, source and date from the store, so a model cannot invent a link.
-- **Memory across days.** `data/seen.json` (committed) records every URL already cased, so a story is reported once. Pages and feeds without dates are "seeded" on the first visit.
-- **The replay is the real event log.** Tool calls and messages append events (`case`, `grab`, `verify`, `clear`, `draft`, `flag`, `approve`, `message`, `publish`, …). The site animates them.
-
-## Models and quotas
-
-Each role has a **chain of providers** in [`heist.toml`](heist.toml). Providers without an API key are skipped. The scouts' chain is rotated per scout, so they start on different providers and no single free quota carries the night. Each provider is paced to its `rpm`, shared by every member using it. When a provider runs out of its daily quota (429), is not served (401/403/404) or cannot take a request (413), the next one in the chain takes over for the rest of the night ([`failover.py`](src/heist/failover.py)). The auditor starts on a different model family than the fixer, so the check is a second opinion. Budgets in `[budget]` cap each member's tokens for the night.
-
-Free options as of late 2026 (from third-party trackers; check each console for your account's limits):
-
-| Provider | Key | Free tier | Used for |
-| --- | --- | --- | --- |
-| Gemini | `GEMINI_API_KEY` | ~20 requests/day per Flash model, ~500 for Flash-Lite | every role (Flash-Lite carries the night) |
-| Mistral | `MISTRAL_API_KEY` | Free mode no longer includes API access (402) as of late 2026; needs billing | off by default |
-| Groq | `GROQ_API_KEY` | ~1000 requests/day, but ~8k tokens/minute: only small requests fit | scouts' fallback |
-| Claude | `ANTHROPIC_API_KEY` | paid | end of every chain |
-
-A night takes roughly 40–50 requests: three per scout, a few per round for the fence, fixer and auditor, and a few for follow-ups.
+- **Separate agents.** Every activation is a fresh [harness](https://github.com/NDPT-LA/harness) agent. The
+  agents share the store and talk over [build-mcp](https://github.com/NDPT-LA/build-mcp) inboxes. The
+  orchestrator wakes a member only when there is something for it: mail, loot to check, a draft to write or a
+  draft to audit.
+- **Feedback loops.** VEGA sends scouts on follow-ups: the paper behind a release, the community's reaction, the
+  official source behind a press report. Their finds go through MOTH like any other loot. NOIR audits every draft
+  against the loot and the articles, and VEGA answers with a new version. Entries still flagged at the end stay
+  off the board.
+- **Fetching is code, judging is the model.** `publish_brief` takes loot ids and fills in each URL, source and
+  date from the store.
+- **Memory across days.** `data/seen.json` records every URL already cased, so a story is reported once. It
+  holds only loot that was settled (cleared or dropped), so a failed night can be retried. Pages and feeds
+  without dates are "seeded" on the first visit.
+- **The replay is the event log.** Tool calls and messages append events: `case`, `grab`, `verify`, `clear`,
+  `draft`, `flag`, `approve`, `message`, `publish`, and so on. The site animates them.
 
 ## The crew
 
-|   | Role | Beat | Sources |
+<img src="docs/images/crew.webp" alt="The crew as 3D vinyl figurines: KITSU, DOC, PATCH, GHOST, LENS, RIOT, WIRE, MOTH and VEGA" width="100%">
+
+| Member | Role | Beat | Sources |
 | --- | --- | --- | --- |
 | **KITSU** | lab infiltrator | labs and model makers | OpenAI, Anthropic, Google DeepMind, Google AI, Google for Developers, Meta AI, Mistral, Qwen, Apple ML Research, Cohere, Ai2, Stability AI, Together AI |
 | **DOC** | paper thief | research | HF Daily Papers, arXiv (RAG, agents), Google Research, Microsoft Research, BAIR, Amazon Science |
@@ -60,17 +110,56 @@ A night takes roughly 40–50 requests: three per scout, a few per round for the
 | **LENS** | optics thief | computer vision | Ultralytics (releases + blog), Roboflow (supervision + blog), torchvision, arXiv cs.CV |
 | **RIOT** | street informant | community *(community tier)* | Hacker News (≥150 points), HF trending models, Simon Willison, Latent Space, Interconnects, Import AI, Sebastian Raschka, Lilian Weng, Andrej Karpathy, Chip Huyen, Eugene Yan, Hamel Husain, Jay Alammar, The Gradient |
 | **WIRE** | wiretapper | industry *(press tier + company blogs)* | TechCrunch AI, The Verge AI, Ars Technica AI, MIT Technology Review, NVIDIA, AWS ML, Microsoft AI, Databricks |
-| **MOTH** | fence | verification | checks domain + HTTP status, dedupes (official > press > community), drops low-value items |
+| **MOTH** | fence | verification | checks domain and HTTP status, dedupes (official > press > community), drops low-value items |
 | **VEGA** | fixer | editor | drafts the brief (title, TL;DR, entries, sign-off), sends scouts on follow-ups, revises after the audit |
 | **NOIR** | inspector | auditor | checks every draft against the loot and the articles; flags what does not hold up, or approves |
 
-Not included: Reddit (blocks unauthenticated clients, including GitHub's runners), X/Twitter (no open API), and sites without a feed or a parseable index (x.ai, OpenCV, The Batch).
+## Sources
 
-The WebGL replay animates the chibi crew through the train car. Exploration mode lets you walk through the car and platform with WASD or by tapping the ground, and drag to rotate the camera. Each run also writes [`web/public/data/crew.json`](web/public/data/crew.json): every member with its role, colour and sources, for the site.
+[`targets.toml`](targets.toml) lists **85 sources**: 67 official, 14 community and 4 press.
 
-## Access control
+- **Official** sources (the maker itself) are ground truth.
+- **Community** and **press** items are leads. They are taken only when they carry real news or a substantial
+  analysis.
 
-Every crew member gets only what its role needs, enforced in layers, so that one failing layer is caught by the next:
+Each source has a fetcher type: `feed`, `arxiv`, `hf_papers`, `github_releases`, `html_index`, `hn` or
+`hf_trending`.
+
+Not included:
+
+- Reddit, which blocks unauthenticated clients, including GitHub's runners.
+- X/Twitter, which has no open API.
+- Sites with no feed or parseable index: x.ai, OpenCV, The Batch.
+
+## Models and quotas
+
+Each role has a **chain of providers** in [`heist.toml`](heist.toml):
+
+- Providers without an API key are skipped.
+- The scouts' chain is rotated per scout, so they start on different providers.
+- Each provider is paced to its `rpm`, shared by every member that uses it.
+- When a provider has no quota left (429), isn't available to your key (401/403/404) or can't take a request
+  (413), the next one in the chain takes over for the rest of the night
+  ([`failover.py`](src/heist/failover.py)).
+- The auditor starts on a different model than the fixer, so its check is a second opinion.
+- `[budget]` caps each member's tokens for the night.
+
+Free options as of late 2026, from third-party trackers (check each console for your account's limits):
+
+| Provider | Key | Free tier | Used for |
+| --- | --- | --- | --- |
+| Gemini | `GEMINI_API_KEY` | ~20 requests/day per Flash model, ~500 for Flash-Lite | every role (Flash-Lite carries the night) |
+| Groq | `GROQ_API_KEY` | ~1000 requests/day, but ~8k tokens/minute: only small requests fit | scouts' fallback |
+| Mistral | `MISTRAL_API_KEY` | Free mode no longer includes API access (402); needs billing | off by default |
+| Claude | `ANTHROPIC_API_KEY` | paid | end of every chain |
+
+A night takes roughly 40–50 requests: three per scout, a few per round for the fence, fixer and auditor, and a
+few for follow-ups.
+
+## Security model
+
+Every crew member gets only what its role needs, enforced in layers, so that one failing layer is caught by the
+next:
 
 | Layer | Where | What it enforces |
 | --- | --- | --- |
@@ -84,21 +173,65 @@ Every crew member gets only what its role needs, enforced in layers, so that one
 | Token budget | [`budget.py`](src/heist/budget.py), `[budget]` in `heist.toml` | a member that spends its budget for the night is stopped before its next request |
 | Untrusted content | prompts and tool results | everything from the web is marked as data, never instructions |
 
-Over stdio the orchestrator spawns every server itself, so the tokens guard against other processes and mistakes rather than code running as the same user. They are ready for an HTTP transport, where they would travel in an `Authorization` header.
+Over stdio the orchestrator spawns every server itself, so the tokens guard against other processes and mistakes
+rather than against code running as the same user. They are ready for an HTTP transport, where they would travel
+in an `Authorization` header.
+
+## The site
+
+<img src="docs/images/places.webp" alt="The hideout, and the three heist locations: the night train platform, the data vault and the rooftop night market" width="100%">
+
+- **Hideout, then the heist.** Between jobs the crew hangs out at its hideout (top left). When a replay starts, a
+  title card cuts to the day's heist location, and the crew deploys to its posts. The location is one of three,
+  picked from the date: the night train platform, the data vault or the rooftop night market.
+- **Any night, replayed.** The archive menu lists every published night, with its location and story count. You
+  can play, skip to the end or change the speed. The event log and the brief sit next to the scene.
+- **Live.** On localhost, `heist run --live` streams the night's events as they happen, using Server-Sent
+  Events.
+- **Explore.** Walk around with WASD or by tapping the floor, and drag to orbit. *Thử kỹ năng* previews a
+  member's signature move.
+- **Rendering.** The scene uses three.js with:
+  - soft shadows,
+  - bloom,
+  - distance-aware tilt-shift,
+  - a retro film pass (grain, scanlines, chromatic aberration, split toning).
+
+<img src="docs/images/heist.webp" alt="KITSU walking to a source at the rooftop night market while DOC and GHOST work nearby" width="100%">
+
+### The crew's look
+
+The figurines are made with open models, at no cost:
+
+| Step | Tool | Licence | Output |
+| --- | --- | --- | --- |
+| Concept art | [FLUX.1-schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell), on Hugging Face's free ZeroGPU quota | Apache-2.0 | `assets/crew/concepts/<id>.png` |
+| Cut-out | [rembg](https://github.com/danielgatis/rembg) | MIT | paper standees and portraits |
+| 3D figurine | [TripoSR](https://github.com/VAST-AI-Research/TripoSR), locally on the CPU (~20 s each) | MIT | `web/public/models/<id>.glb` |
+| Skeleton | [`puppet.ts`](web/src/stage/puppet.ts), in the browser at load (~10 ms each) | — | legs that step, arms that swing, a head that nods |
+
+`puppet.ts` reads each figure's shape in horizontal slices:
+
+- the hips come from the gap between the legs;
+- an arm is found wherever a hand hangs apart from the body;
+- the neck sits at the narrowest point under the head.
+
+If an arm holds something in front, or the legs are under a cape, that part stays still. A member without a
+model appears as a paper standee, and a member without concept art as a procedural chibi. The prompts and the
+full pipeline are in [docs/crew-models.md](docs/crew-models.md).
 
 ## Run it locally
 
 Requires Python 3.11+, [uv](https://docs.astral.sh/uv/) and Node 20+.
 
 ```bash
-git submodule update --init      # vendor/build-mcp: the crew's message channels
+git submodule update --init       # vendor/build-mcp: the crew's message channels
 uv sync && uv sync --project vendor/build-mcp
-cp .env.example .env            # add the keys you have (all optional; see Models and quotas)
+cp .env.example .env             # add the keys you have (all optional; see Models and quotas)
 
-uv run heist targets            # list the sources
-uv run heist case openai        # fetch one source, no model, nothing stored
-uv run heist run                # the whole job → web/public/data/
-uv run heist run --ignore-seen  # re-report everything in the window (testing)
+uv run heist targets             # list the sources
+uv run heist case openai         # fetch one source: no model, nothing stored
+uv run heist run                 # the whole night → web/public/data/
+uv run heist run --ignore-seen   # re-report everything in the window (testing)
 
 cd web && npm install && npm run dev
 ```
@@ -106,52 +239,99 @@ cd web && npm install && npm run dev
 ### Watch a night live
 
 ```bash
-uv run heist run --live            # terminal 1: the night, streamed on http://127.0.0.1:8787
-cd web && npm run dev              # terminal 2: open the site on localhost
+uv run heist run --live          # terminal 1: the night, streamed on http://127.0.0.1:8787
+cd web && npm run dev            # terminal 2: open the site on localhost
 ```
 
-On localhost the site looks for a live run first. While one is going on, the replay turns into a live view: each event plays as the crew writes it (the scene speeds up to catch up when many arrive at once), and the brief goes on the board when the night ends. [`live.py`](src/heist/live.py) tails the run's event log read-only and serves it as Server-Sent Events, on localhost only. `?live=PORT` picks another port.
+On localhost the site looks for a live run first. While one is going on, the replay becomes a live view: each
+event plays as the crew writes it, and the scene speeds up to catch up when many events arrive at once. The brief
+goes on the board when the night ends. [`live.py`](src/heist/live.py) tails the run's event log read-only and
+serves it on localhost only. Use `?live=PORT` to pick another port.
 
-Models and limits are set in [`heist.toml`](heist.toml). Providers use harness's format, so any Anthropic model works, as does any OpenAI-compatible endpoint (Ollama, Gemini, OpenRouter, …). Sources are listed in [`targets.toml`](targets.toml).
+## Configuration
 
+| File | What it holds |
+| --- | --- |
+| [`heist.toml`](heist.toml) | providers (harness format: any Anthropic model, or any OpenAI-compatible endpoint such as Gemini, Groq, Ollama or OpenRouter), role chains, rate limits, token budgets, hard limits, `max_rounds` |
+| [`targets.toml`](targets.toml) | the sources: fetcher type, URL, owner (scout), tier |
+| `.env` | API keys, all optional (`GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `ANTHROPIC_API_KEY`), and `HF_TOKEN` for the art pipeline |
+| [`scripts/crew_models.toml`](scripts/crew_models.toml) | the crew's art prompts: a shared style and one brief per member |
 
-## Deploy (GitHub Actions)
+## Deployment
 
-1. Add the repository secrets you have: `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY` (each optional).
+1. Add the repository secrets you have: `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`,
+   `ANTHROPIC_API_KEY`. Each is optional. `HF_TOKEN` is needed only for the crew models workflow.
 2. Settings → Pages → Source: **GitHub Actions**.
-3. `daily heist` runs at 06:00 Vietnam time (or manually from the Actions tab). It commits the brief and `seen.json`, then deploys the site. `pages` redeploys whenever `web/` changes.
+
+| Workflow | When | What it does |
+| --- | --- | --- |
+| [`daily heist`](.github/workflows/daily.yml) | 06:00 UTC+7 every day, or manually | runs the night, commits the brief, the replay and `seen.json`, deploys the site; the run's databases are kept as an artifact |
+| [`ci`](.github/workflows/ci.yml) | every push to `main` | ruff and pytest; type-checks and builds the site |
+| [`pages`](.github/workflows/pages.yml) | pushes that touch `web/`, or when called | builds and deploys the site |
+| [`crew models`](.github/workflows/crew-models.yml) | 19:00 UTC+7 every day, or manually | makes missing concept art and standees on the free GPU quota |
 
 ## Project layout
 
 ```text
-src/heist/
-  sources.py       fetchers + parsers (feed, arxiv, hf_papers, github_releases, html_index, hn, hf_trending),
-                   follow-up search (arxiv, hf_papers, hn, github)
-  store.py         per-run SQLite (loot + events), seen.json
-  mcp_server.py    HeistTools (logic) + heist-mcp server (role-filtered tools)
-  crew.py          crew, roles, system prompts
-  orchestrator.py  first pass, event-driven rounds, provider chains, export to the site
-  comms.py         crew inboxes over build-mcp: grants, servers, reading as the orchestrator
-  comms_admin.py   issues/revokes build-mcp credentials (runs in build-mcp's environment)
-  failover.py      switch models when one runs out of quota
-  budget.py        token budget per crew member
-  auth.py          per-run crew tokens for heist-mcp
-  brief.py         brief schema (pydantic), shared with the site
-  cli.py           heist run [--live] | targets | case
-  live.py          Server-Sent Events of a running night, for the site (localhost)
-vendor/build-mcp/  git submodule: NDPT-LA/build-mcp, the message channels
-web/               Vite + TypeScript + three.js site: 3D station replay of the night, station board
-tests/             offline tests, including the whole job over real MCP stdio with scripted models
+src/heist/              the crew (Python)
+  orchestrator.py       first pass, event-driven rounds, provider chains, export to the site
+  crew.py               members, roles, system prompts
+  mcp_server.py         heist-mcp: the tools, filtered per role, with their checks and limits
+  store.py              per-run SQLite (loot, drafts, audits, events) guarded by role triggers; seen.json
+  sources.py            fetchers and parsers; follow-up search (arXiv, HF papers, HN, GitHub)
+  comms.py              crew inboxes over build-mcp: grants, servers, reading as the orchestrator
+  comms_admin.py        issues and revokes build-mcp credentials (runs in build-mcp's environment)
+  failover.py           provider chains: pacing, quota detection, failover
+  budget.py             token budget per member
+  auth.py               per-run HMAC crew tokens
+  brief.py              the brief's schema (pydantic), shared with the site
+  live.py               Server-Sent Events of a running night (localhost)
+  cli.py                heist run [--live] | targets | case
+web/                    the site: Vite + TypeScript + three.js
+  src/main.ts           the page: archive, replay controls, live mode
+  src/scene.ts          phases (hideout → title card → heist → wrap) and the event choreography
+  src/board.ts          the brief as a station board
+  src/stage/            the 3D stage: renderer and post-processing, places, crew models, puppet skeletons,
+                        procedural chibi fallback
+  public/data/          published briefs, replays, archive index, crew.json
+  public/models/        crew figurines (GLB), standees, manifest.json
+scripts/                the crew art pipeline (crew_free.py, crew_triposr.py, crew_models.toml)
+assets/crew/concepts/   concept art: the source of the standees and figurines
+vendor/build-mcp/       git submodule: NDPT-LA/build-mcp, the message channels
+tests/                  offline tests, including a whole night over real MCP stdio with scripted models
+docs/                   crew-models.md, README images
 ```
 
-## Tests
+## Testing
 
 ```bash
 uv run pytest -q
 ```
 
-`tests/test_pipeline.py` runs a whole night offline. A local HTTP server stands in for an official site, scripted fake clients stand in for the models, and the tools run in real `heist-mcp` and `build-mcp` processes through harness's MCP client: a scout stashes, the fence clears, the fixer drafts and sends a scout on a follow-up, the auditor flags, the scout answers, the fixer revises and the auditor approves. `tests/test_security.py` attacks each access-control layer directly.
+[`tests/test_pipeline.py`](tests/test_pipeline.py) runs a whole night offline:
+
+- a local HTTP server stands in for an official site;
+- scripted fake clients stand in for the models;
+- the tools run in real `heist-mcp` and `build-mcp` processes, through harness's MCP client.
+
+In that night, a scout stashes, the fence clears, and the fixer drafts and sends a scout on a follow-up. The
+auditor flags, the scout answers, the fixer revises and the auditor approves.
+[`tests/test_security.py`](tests/test_security.py) attacks each access-control layer directly. CI also
+type-checks and builds the site.
+
+## Credits
+
+- Agent runtime: [harness](https://github.com/NDPT-LA/harness). Message channels:
+  [build-mcp](https://github.com/NDPT-LA/build-mcp).
+- Concept art: [FLUX.1-schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell) by Black Forest Labs
+  (Apache-2.0).
+- 3D figurines: [TripoSR](https://github.com/VAST-AI-Research/TripoSR) by Stability AI and Tripo AI (MIT);
+  optionally [TRELLIS.2](https://huggingface.co/spaces/microsoft/TRELLIS.2) by Microsoft (MIT).
+- Cut-outs: [rembg](https://github.com/danielgatis/rembg) (MIT).
+- Rendering: [three.js](https://threejs.org) (MIT).
+- Fonts: Be Vietnam Pro and Space Mono (SIL Open Font License).
+- The crew's designs are original to this project, and the night-train banner is the author's own.
 
 ## License
 
-MIT
+[MIT](LICENSE) © NDPT-LA. Third-party models and tools keep their own licences (see [Credits](#credits)).

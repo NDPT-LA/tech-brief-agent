@@ -1,5 +1,6 @@
 {
   "name": "tech-brief-web",
+  "description": "NIGHT LINE's site: the daily brief and a 3D replay of the crew's night (Vite + three.js)",
   "private": true,
   "type": "module",
   "scripts": {

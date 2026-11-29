@@ -68,14 +68,14 @@ void loadCrewModels(ids).then(models => {
 });
 const width = Math.max(3, ids.length * 1.25);
 const camera = new T.PerspectiveCamera(built ? 43 : 30, 2, .1, 140);
+const zoom = Number(params.get("zoom") ?? 1); // < 1 comes closer
 if (built) {
   const { focus: [fx, fz], distance, angle, pitch } = built.layout.overview;
-  const zoom = Number(params.get("zoom") ?? 1);
   camera.position.set(fx + Math.sin(angle) * Math.cos(pitch) * distance * zoom, Math.sin(pitch) * distance * zoom,
     fz + Math.cos(angle) * Math.cos(pitch) * distance * zoom);
   camera.lookAt(fx, .85, fz);
 } else {
-  camera.position.set(0, 1.55 + width * .05, width * 1.05 + 1.6);
+  camera.position.set(0, 1.55 + width * .05 * zoom, (width * 1.05 + 1.6) * zoom);
   camera.lookAt(0, .95, 0);
 }
 

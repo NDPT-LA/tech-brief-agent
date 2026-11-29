@@ -1,7 +1,7 @@
 [project]
 name = "tech-brief-agent"
 version = "0.1.0"
-description = "A cyberpunk crew of agents that lifts the day's AI/LLM/ML news from official sources and posts a daily brief."
+description = "A multi-agent AI news desk: ten LLM agents gather, verify and audit the day's AI news into a daily brief, replayed as a 3D cyberpunk heist."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -15,6 +15,10 @@ dependencies = [
     "pydantic>=2.7",
     "truststore>=0.10.5",
 ]
+
+[project.urls]
+Homepage = "https://ndpt-la.github.io/tech-brief-agent/"
+Repository = "https://github.com/NDPT-LA/tech-brief-agent"
 
 [project.scripts]
 heist = "heist.cli:main"
