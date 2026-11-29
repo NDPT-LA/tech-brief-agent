@@ -3,55 +3,100 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Bản tin AI/LLM/ML hằng ngày từ các nguồn chính thức, do một băng agent cyberpunk thu thập." />
+    <meta name="theme-color" content="#0a0a12" />
+    <meta name="description" content="Bản tin AI/LLM/ML hằng ngày từ nguồn chính thức, báo chí và cộng đồng, do một băng agent cyberpunk thu thập." />
     <title>NIGHT LINE · AI daily brief</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=VT323&display=swap"
-      rel="stylesheet"
-    />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <header class="top">
-      <div class="brand">
-        <span class="brand-mark">◢◤</span>
-        <h1>NIGHT LINE</h1>
-        <span class="brand-sub">AI · LLM · ML · RAG · MCP — bản tin mỗi sáng</span>
-      </div>
+    <header class="top shell">
+      <a class="brand" href="./" aria-label="Night Line, chuyến mới nhất">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+        NIGHT LINE
+      </a>
       <label class="date-pick">
-        <span>chuyến</span>
-        <select id="date" aria-label="Chọn ngày"></select>
+        <span>Hồ sơ chuyến</span>
+        <select id="date"></select>
       </label>
     </header>
 
-    <div class="ticker" aria-hidden="true"><span id="ticker-text"></span></div>
-
-    <main>
-      <section class="heist" aria-label="Phát lại phi vụ">
-        <div class="scene-wrap"><canvas id="scene"></canvas></div>
-        <div class="controls">
-          <button id="play" type="button">▶ chạy</button>
-          <button id="skip" type="button">⏭ tới cuối</button>
-          <label>tốc độ
-            <select id="speed">
-              <option value="1">1×</option>
-              <option value="2" selected>2×</option>
-              <option value="4">4×</option>
-            </select>
-          </label>
-          <progress id="progress" value="0" max="1"></progress>
+    <main class="shell">
+      <section class="hero" aria-labelledby="site-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="signal" aria-hidden="true"></span> AI INTELLIGENCE BRIEF</p>
+          <h1 id="site-title">NIGHT <span>LINE</span></h1>
+          <p class="hero-description">Một chuyến tàu đêm. Một phi vụ thu thập tin AI mỗi ngày.</p>
+          <nav class="hero-actions" aria-label="Nội dung chuyến">
+            <a class="hero-link" href="#heist">Vào toa tàu <span aria-hidden="true">↓</span></a>
+            <a class="hero-link secondary" href="#board">Đọc bản tin <span aria-hidden="true">↗</span></a>
+          </nav>
         </div>
-        <ol id="log" class="log" aria-live="polite"></ol>
-        <div id="crew" class="crew"></div>
       </section>
 
-      <section id="board" class="board" aria-label="Bản tin"></section>
+      <div class="dashboard">
+        <section id="heist" class="heist" aria-labelledby="heist-title">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">PHÁT LẠI</p>
+              <h2 id="heist-title">Phi vụ trên tàu</h2>
+            </div>
+            <span id="playback-state" class="playback-state"><i aria-hidden="true"></i><span>Đang tải</span></span>
+          </div>
+
+          <div class="console">
+            <div class="scene-toolbar">
+              <button id="explore" type="button" aria-pressed="false" aria-controls="scene">Tự khám phá</button>
+            </div>
+            <div class="scene-wrap">
+              <canvas id="scene" tabindex="0" aria-label="Sân ga và toa tàu NIGHT LINE 3D" aria-describedby="scene-help"></canvas>
+              <div class="scene-hud" aria-hidden="true">
+                <span id="scene-agent">NIGHT LINE</span>
+                <b id="scene-action">Ga số 09</b>
+                <span id="scene-target"></span>
+              </div>
+              <div class="scene-hud explore-hud" aria-hidden="true"><span>KITSU</span><b>Tự khám phá</b></div>
+              <p id="scene-fallback" hidden>WebGL 2 không khả dụng trên thiết bị này. Bạn vẫn có thể phát nhật ký phi vụ.</p>
+            </div>
+            <p id="scene-help" hidden>WASD hoặc chạm sàn để đi · Kéo để xoay góc nhìn</p>
+            <div class="controls">
+              <button id="play" class="play" type="button" disabled>▶ Phát lại</button>
+              <button id="skip" type="button" disabled>Đến cuối <span aria-hidden="true">»</span></button>
+              <label>Tốc độ
+                <select id="speed">
+                  <option value="1">1×</option>
+                  <option value="2" selected>2×</option>
+                  <option value="4">4×</option>
+                </select>
+              </label>
+            </div>
+            <div class="timeline">
+              <progress id="progress" aria-label="Tiến độ phát lại" value="0" max="1"></progress>
+              <span id="progress-text" aria-hidden="true">0 / 0</span>
+            </div>
+          </div>
+
+          <div class="journal">
+            <h3>Nhật ký phi vụ</h3>
+            <p id="log-empty">Đang tải nhật ký…</p>
+            <ol id="log" class="log" aria-live="polite" aria-relevant="additions"></ol>
+          </div>
+          <div class="crew-panel">
+            <h3>Đội hình</h3>
+            <div id="crew" class="crew"></div>
+          </div>
+        </section>
+
+        <section id="board" class="board" aria-label="Bản tin" aria-busy="true">
+          <p class="board-message">Đang tải bản tin…</p>
+        </section>
+      </div>
     </main>
 
-    <footer class="foot">
-      Tin lấy từ blog, feed và release chính thức · mọi link đều là link gốc ·
-      <a href="https://github.com/NDPT-LA/tech-brief-agent">source</a>
+    <footer class="foot shell">
+      <span>Tin AI từ nguồn chính thức, báo chí và cộng đồng.</span>
+      <a href="https://github.com/NDPT-LA/tech-brief-agent">Mã nguồn <span aria-hidden="true">↗</span></a>
     </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>

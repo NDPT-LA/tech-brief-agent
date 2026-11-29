@@ -10,9 +10,12 @@ export interface BriefItem {
   source: string;
   target: string;
   crew: string;
+  tier?: "official" | "community" | "press";
   published: string | null;
   score: number | null;
 }
+
+export type AuditStatus = "approved" | "flagged" | "unaudited";
 
 export interface Brief {
   date: string;
@@ -29,6 +32,16 @@ export interface Brief {
     cleared: number;
     dropped: number;
     cost_usd: number | null;
+    rounds?: number;
+    messages?: number;
+    drafts?: number;
+    tokens?: number;
+  };
+  audit?: {
+    status: AuditStatus;
+    version: number;
+    note?: string;
+    findings?: { loot_id: string | null; problem: string; suggestion: string }[];
   };
   sample?: boolean;
 }
@@ -42,7 +55,8 @@ export interface IndexEntry {
 
 export type Action =
   | "enter" | "exit" | "approach" | "seed" | "case" | "bust" | "peek" | "grab"
-  | "verify" | "drop" | "clear" | "publish";
+  | "verify" | "drop" | "clear" | "publish"
+  | "search" | "message" | "draft" | "flag" | "approve";
 
 export interface HeistEvent {
   seq: number;
@@ -59,4 +73,21 @@ export interface HeistEvent {
   reason?: string;
   error?: string;
   stop_reason?: string;
+  kind?: "pass" | "mail" | "fence" | "draft" | "audit";
+  source?: string;
+  query?: string;
+  to?: string;
+  text?: string;
+  version?: number;
+  problem?: string;
+  audit?: AuditStatus;
+}
+
+export interface CrewProfile {
+  id: string;
+  name: string;
+  title: string;
+  role: "scout" | "fence" | "fixer" | "auditor";
+  color: string;
+  targets?: { id: string; label: string }[];
 }

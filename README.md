@@ -2,7 +2,7 @@
 
 **A crew of agents that lifts the day's AI news from official sources and posts it as a daily brief, replayed as a 3D chibi heist at a cyberpunk train station.**
 
-Every morning, seven scouts work 85 sources: the labs and model makers, research blogs, arXiv, Hugging Face Daily Papers, GitHub releases of the frameworks and MCP SDKs, computer-vision projects, community signals (Hacker News, Hugging Face trending, respected practitioners' blogs and newsletters) and the tech press. A fence verifies and dedupes what they bring back, and a fixer writes the brief. The site shows the brief on a station board and replays the night's job, event by event, inside a train car.
+Every morning, seven scouts work 85 sources: the labs and model makers, research blogs, arXiv, Hugging Face Daily Papers, GitHub releases of the frameworks and MCP SDKs, computer-vision projects, community signals (Hacker News, Hugging Face trending, respected practitioners' blogs and newsletters) and the tech press. A fence verifies and dedupes what they bring back, and a fixer writes the brief. The site shows the brief on a station board and replays the night's job, event by event, on a 3D night-train platform.
 
 Every source has a tier. **Official** sources (the maker itself) are ground truth. **Community** and **press** items are leads, taken only when they carry real news or a substantial analysis. When the same story arrives from several places, the fence keeps the most primary source.
 
@@ -130,7 +130,7 @@ src/heist/
   brief.py         brief schema (pydantic), shared with the site
   cli.py           heist run | targets | case
 vendor/build-mcp/  git submodule: NDPT-LA/build-mcp, the message channels
-web/               Vite + TypeScript site: train scene (canvas), station board
+web/               Vite + TypeScript + three.js site: 3D station replay of the night, station board
 tests/             offline tests, including the whole job over real MCP stdio with scripted models
 ```
 
