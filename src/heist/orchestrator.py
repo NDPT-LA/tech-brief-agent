@@ -116,7 +116,7 @@ class MemberResult:
 # -- providers -------------------------------------------------------------------------------
 
 ProviderFactory = Callable[[CrewMember], Any]
-OUR_KEYS = ("rpm",)  # provider options read here, not by harness
+OUR_KEYS = ("rpm", "fallback_only")  # provider options read here, not by harness
 # Tools a turn may run concurrently: each is network-bound, and the server keeps its limits exact under a lock.
 PARALLEL_TOOLS = {"case_target", "read_article", "verify_loot", "search"}
 
@@ -139,11 +139,14 @@ def chain_for(s: Settings, m: CrewMember, usable: Callable[[str], bool] = lambda
         return [pid for pid in ([chain] if isinstance(chain, str) else chain) if usable(pid)]
     chain = s.roles[m.role]
     ids = [pid for pid in ([chain] if isinstance(chain, str) else chain) if usable(pid)]
-    if s.spread and len(ids) > 1:
+    # providers marked fallback_only (e.g. a tier that only takes small requests) stay at the end
+    lead = [pid for pid in ids if not s.providers.get(pid, {}).get("fallback_only")]
+    tail = [pid for pid in ids if pid not in lead]
+    if s.spread and len(lead) > 1:
         peers = [c.id for c in CREW if c.role == m.role and c.id not in s.members]
-        k = peers.index(m.id) % len(ids) if m.id in peers else 0
-        ids = ids[k:] + ids[:k]
-    return ids
+        k = peers.index(m.id) % len(lead) if m.id in peers else 0
+        lead = lead[k:] + lead[:k]
+    return lead + tail
 
 
 def settings_provider(s: Settings) -> ProviderFactory:

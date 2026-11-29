@@ -78,3 +78,10 @@ def test_throttle_spaces_requests_to_one_provider():
     failover.throttle("p", slept.append)
     failover.throttle("q", slept.append)  # unpaced provider: no wait
     assert len(slept) == 1 and 0.9 < slept[0] <= 1.0
+
+
+def test_fallback_only_providers_stay_at_the_end():
+    s = settings()
+    s.providers["b"]["fallback_only"] = True
+    chains = [chain_for(s, BY_ID[m]) for m in ("kitsu", "doc", "patch")]
+    assert chains == [["a", "c", "b"], ["c", "a", "b"], ["a", "c", "b"]]
