@@ -1,20 +1,30 @@
 {
  "date": "2026-11-29",
- "generated_at": "2026-11-29T03:31:20+00:00",
+ "generated_at": "2026-11-29T05:09:54+00:00",
  "language": "vi",
  "title": "Đêm yên ắng",
  "tldr": [
-  "Không có gì đáng kể từ các nguồn chính thức trong khung giờ này."
+  "Không có gì đáng kể từ các nguồn trong khung giờ này."
  ],
  "items": [],
  "fixer_note": "Hôm nay tàu vắng. Mai quay lại.",
  "stats": {
-  "targets": 27,
-  "cased": 0,
+  "targets": 85,
+  "cased": 84,
   "stashed": 0,
   "cleared": 0,
   "dropped": 0,
-  "cost_usd": null
+  "cost_usd": null,
+  "rounds": 3,
+  "messages": 0,
+  "drafts": 0,
+  "tokens": 109982
+ },
+ "audit": {
+  "status": "unaudited",
+  "version": 0,
+  "note": "",
+  "findings": []
  },
  "sample": false
 }
