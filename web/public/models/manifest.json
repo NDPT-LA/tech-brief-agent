@@ -1,1 +1,42 @@
-[]
+{
+ "version": 2,
+ "credit": "Crew concept art made with FLUX.1-schnell (Apache-2.0) from the prompts in scripts/crew_models.toml; cut out with rembg.",
+ "models": [
+  {
+   "id": "kitsu",
+   "sprite": "sprites/kitsu.png"
+  },
+  {
+   "id": "doc",
+   "sprite": "sprites/doc.png"
+  },
+  {
+   "id": "patch",
+   "sprite": "sprites/patch.png"
+  },
+  {
+   "id": "ghost",
+   "sprite": "sprites/ghost.png"
+  },
+  {
+   "id": "lens",
+   "sprite": "sprites/lens.png"
+  },
+  {
+   "id": "riot",
+   "sprite": "sprites/riot.png"
+  },
+  {
+   "id": "wire",
+   "sprite": "sprites/wire.png"
+  },
+  {
+   "id": "moth",
+   "sprite": "sprites/moth.png"
+  },
+  {
+   "id": "vega",
+   "sprite": "sprites/vega.png"
+  }
+ ]
+}

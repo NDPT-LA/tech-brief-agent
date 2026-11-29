@@ -70,6 +70,7 @@ const RetroShader = {
 /** Solid, lit meshes cast shadows; glows, decals, outlines and contact blobs don't. */
 function castsShadow(node: T.Object3D): node is T.Mesh {
   if (!(node instanceof T.Mesh) || node.userData.isOutline || Array.isArray(node.material)) return false;
+  if (node.userData.standee) return true; // alpha-tested cut-outs cast the shadow of their outline
   const material = node.material as T.Material;
   return !(material instanceof T.MeshBasicMaterial) && !material.transparent;
 }
@@ -396,6 +397,7 @@ export class StageView {
       if (model) {
         model.root.position.copy(rig.root.position);
         model.heading.rotation.y = rig.heading.rotation.y;
+        model.face?.(this.camera);
         model.animate(reduced ? 0 : dt, active ? active.pace : patrol ? .48 : 0,
           active ? active.event.action : activity?.action, !!activity?.sit);
       }

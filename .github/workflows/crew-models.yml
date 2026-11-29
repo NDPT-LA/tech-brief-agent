@@ -1,0 +1,57 @@
+name: crew models
+
+# Free 3D crew models, a little every day: Hugging Face's free GPU quota covers about one or two members a
+# day. Concept art first (FLUX.1-schnell), then a model per member (TRELLIS.2). See scripts/crew_free.py.
+
+on:
+  schedule:
+    - cron: "0 12 * * *" # 19:00 in Vietnam, away from the morning heist
+  workflow_dispatch:
+
+concurrency:
+  group: crew-models
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/cache@v4 # rembg's cut-out model, 180 MB
+        with:
+          path: ~/.rembg
+          key: rembg-isnet-general-use
+      - name: Next models that fit today's free quota
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then echo "::warning::add the HF_TOKEN repository secret (a free read token)"; exit 0; fi
+          uv run --with gradio_client --with truststore --with pillow --with "rembg[cpu]" \
+            python scripts/crew_free.py daily
+      - name: Commit what was made
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/crew web/public/models web/src/assets
+          git diff --cached --quiet && exit 0
+          git commit -m "crew models: $(TZ=Asia/Ho_Chi_Minh date +%F)"
+          git push
+
+  deploy:
+    needs: make
+    uses: ./.github/workflows/pages.yml
+    with:
+      ref: main
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

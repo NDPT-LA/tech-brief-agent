@@ -1,0 +1,73 @@
+# The crew's 3D models: prompts and animations for scripts/crew_models.py (Tripo API).
+# docs/crew-models.md explains the pipeline. The designs are the crew's own.
+
+[style]
+# Prefixed to every member's brief (the whole prompt must stay under 1024 characters).
+prompt = """Chibi 3D character figure, about 2.5 heads tall, big round head, small body, cute stylised face \
+with large expressive eyes and a small mouth, soft hand-painted textures, matte vinyl toy finish, clean \
+readable silhouette, cyberpunk night-city streetwear with small neon accents, chunky boots, standing in \
+A-pose with arms slightly away from the body, full body, front view, game-ready, original design."""
+negative = "realistic proportions, photorealistic skin, text, logo, watermark, extra limbs, weapon, gun, base, pedestal, multiple characters"
+
+[animations]
+# Our state -> Tripo preset (rig v1.0-20240301, biped). Retargeted five at a time, 10 credits each.
+idle = "preset:biped:idle"
+walk = "preset:biped:walk"
+run = "preset:biped:run"
+type = "preset:biped:play_mobile_game"
+nod = "preset:biped:agree"
+angry = "preset:biped:angry_01"
+cheer = "preset:biped:cheer"
+talk = "preset:biped:make_a_call_01"
+sit = "preset:biped:sit"
+
+[crew.kitsu]
+brief = """Young woman, the lab infiltrator: long bright pink hair in two low twin-tails with a fringe, a \
+fox-ear shaped tech headset with glowing cyan strips, magenta cropped racer jacket with a high collar, dark \
+shorts over black leggings, purple boots. Confident grin. Neon accents hot pink #ff4fa3 and cyan."""
+
+[crew.doc]
+brief = """Older man, the paper thief: swept-back silver-white hair and a big white moustache, rectangular \
+amber-glowing reading glasses, long ochre field coat with many pockets stuffed with paper scrolls and data \
+cards, holding a small unbranded tablet whose glowing amber screen faces outward. Kind, curious face. Neon \
+accents amber #ffb347."""
+
+[crew.patch]
+brief = """Short energetic teen, the code pickpocket: fluffy lime-green curly hair, green utility jacket with \
+tool pouches, a chunky wrist computer on one arm, fingerless gloves, teal boots. Mischievous smile. Neon \
+accents lime #7dff5a."""
+
+[crew.ghost]
+brief = """Tall calm netrunner: face mostly hidden by a dark hood and a wide glowing cyan visor across the \
+eyes, navy padded shell jacket with cable details, a small backpack deck with an antenna. Mysterious. Neon \
+accents cyan #3ff2ff."""
+
+[crew.lens]
+brief = """Petite optics thief: short white-silver hair, round binocular goggles with blue lenses pushed up \
+on the forehead, pale blue flight jacket, a small camera drone sitting on one shoulder. Curious, wide-eyed. \
+Neon accents lavender #c7a3ff."""
+
+[crew.riot]
+brief = """Lively street informant: messy short orange-blonde hair swept to one side, oversized orange bomber \
+jacket covered in patches and stickers, holding a phone, earbuds. Loud cheerful expression. Neon accents \
+orange #ff9d3b."""
+
+[crew.wire]
+brief = """Sharp-dressed wiretapper: neat dark hair with a side part, one ear covered by a sleek headphone, \
+teal slim suit jacket over a dark turtleneck, a slim microphone clipped to the lapel. Cool, observant. Neon \
+accents ice blue #8ad0ff."""
+
+[crew.moth]
+brief = """Soft-spoken appraiser, the fence: long lavender hair with a blunt fringe, a flowing purple short \
+cape over a fitted outfit, a jeweller's loupe on a chain around the neck, gloves. Gentle half-smile. Neon \
+accents violet #9b6bff."""
+
+[crew.vega]
+brief = """Charismatic leader, the fixer: dark slicked-back hair with a few loose strands, long crimson trench \
+coat with a high collar and gold buttons, a small earpiece, a glowing holographic notebook in one hand. \
+Determined, slightly smug. Neon accents crimson #ff3b4f."""
+
+[crew.noir]
+brief = """Meticulous detective, the inspector: dark hair under a soft-brim detective hat, pale lilac belted \
+inspector coat, a brass monocle with clear glass over one eye, a magnifying glass in hand. Serious, one \
+raised eyebrow. Neon accents warm cream #f5e6c8."""

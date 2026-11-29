@@ -1,19 +1,41 @@
-# Crew models: briefs for AI 3D generation
+# Crew models
 
-How to make the crew's 3D models with an image-to-3D tool (Meshy, Tripo, Rodin, …) so they drop into the site.
+How the crew's look is made, for free: concept art → paper standees on the site right away → 3D models a
+little each day, which replace the standees as they arrive.
 
-The designs below are the crew's own. Use other people's art only as a mood reference, never as the input image or the design: a downloaded image or model has an owner.
+The designs are the crew's own. Use other people's art only as a mood reference, never as an input or a
+design: a downloaded image or model has an owner.
 
-## Workflow
+## Pipeline (no cost)
 
-1. **Concept image first.** Generate a front-view concept for each member from the shared style + the member's brief (any image model). Keep the ten in one style: same prompt prefix, same proportions. Regenerate until the face and silhouette read well at small size.
-2. **Image → 3D.** Feed the concept to the 3D tool. Pick the stylised / cartoon option if there is one.
-3. **Budget.** Remesh to **15k–25k triangles** and **one 1024–2048 px texture** (base colour; normal map optional). 200k-face models are far too heavy for ten characters on a web page.
-4. **Rig + animate.** Use the tool's auto-rig (humanoid), or upload to Mixamo. Export these clips, named exactly:
-   `idle`, `walk`, `run`, `interact` (reaching / picking something up), `type` (working at a terminal), `cheer`, `angry` (or a head shake), `sit` (lounging, for the hideout). Missing clips are fine: the site falls back to `idle`.
-5. **Export** binary glTF (`.glb`), Y-up, facing +Z. Size and position don't matter: the site scales the model to the crew's height and stands it on the floor. Use meshopt compression (`gltfpack -cc`) if you compress; Draco is not supported.
-6. **Drop in** `web/public/models/<id>.glb` (`kitsu.glb`, `doc.glb`, …) and add the id to `web/public/models/manifest.json` (`["kitsu", "doc"]`). A member without a model keeps the procedural one. Materials are cel/satin-shaded to match the stage; textures are kept.
-7. **Licence.** Check the tool's terms for the plan you used: many free tiers publish under CC BY (credit required) or keep rights for themselves. Put the credit line in `web/public/models/CREDITS.md`.
+| Step | Tool | Licence | Where it runs | Output |
+| --- | --- | --- | --- | --- |
+| Concept art | [FLUX.1-schnell](https://huggingface.co/spaces/black-forest-labs/FLUX.1-schnell) | Apache-2.0 | Hugging Face ZeroGPU (free quota) | `assets/crew/concepts/<id>.png` |
+| Cut-out | [rembg](https://github.com/danielgatis/rembg) (`isnet-general-use`) | MIT | locally / in Actions | `web/public/models/sprites/<id>.png` + portrait `web/src/assets/chibi-<id>.webp` |
+| 3D model | [TRELLIS.2](https://huggingface.co/spaces/microsoft/TRELLIS.2) | MIT | Hugging Face ZeroGPU (free quota) | `web/public/models/<id>.glb` |
+
+```bash
+# HF_TOKEN in .env: a free Hugging Face account, Settings → Access Tokens → Read
+uv run --with gradio_client --with truststore --with pillow python scripts/crew_free.py concept kitsu
+uv run --with pillow --with "rembg[cpu]" python scripts/crew_free.py sprite kitsu
+uv run --with gradio_client --with truststore python scripts/crew_free.py model kitsu
+```
+
+- The free GPU quota covers roughly one or two models a day. The **crew models** workflow
+  (`.github/workflows/crew-models.yml`, daily, needs the `HF_TOKEN` repository secret) does the next steps
+  that fit, commits them and redeploys the site.
+- Prompts live in `scripts/crew_models.toml` (shared style + one brief per member). Don't let brand logos
+  into the art: name the object "unbranded" in the brief and regenerate with another `--seed` if one slips in.
+- `web/public/models/manifest.json` lists what exists per member: `sprite` (standee), `file` (GLB). A member
+  with a model is drawn in 3D (as a figurine: toy-like hops and tilts, no rig needed); with only a sprite,
+  as a paper standee; with neither, as the procedural chibi.
+
+## Your own models
+
+Any `.glb` works too (Blender, VRoid → glTF, an image-to-3D tool): put it in `web/public/models/<id>.glb`,
+add `"file": "<id>.glb"` to the member's manifest entry. Rigged models with clips named `idle`, `walk`,
+`run`, `type`, `cheer`, `angry`, `talk`, `sit` are animated by those clips; set `"yaw"` (degrees) if the
+model doesn't face +Z. Use meshopt compression if you compress (Draco is not supported).
 
 ## Shared style (prefix every prompt with this)
 
@@ -37,11 +59,3 @@ Signature colour = the colour the site uses for the member (neon accents, eyes).
 | `moth` | MOTH · fence | Soft-spoken appraiser, long lavender hair with blunt fringe, flowing purple mantle-cape over a fitted outfit, a **jeweller's loupe** on a chain, gloves. Gentle half-smile. Signature **#9b6bff**. |
 | `vega` | VEGA · fixer (leader) | Charismatic boss, dark slicked hair with a few loose strands, long crimson trench coat with high collar and gold buttons, a small earpiece, holographic notebook in hand. Determined, slightly smug. Signature **#ff3b4f**. |
 | `noir` | NOIR · inspector (auditor) | Meticulous detective, dark hair under a **soft-brim detective hat**, pale lilac inspector coat with belt, a brass **monocle with a glass lens** (not covering the whole eye), magnifying glass. Serious, one raised brow. Signature **#f5e6c8**. |
-
-## Checklist before dropping a model in
-
-- [ ] facing +Z, humanoid rig
-- [ ] 15k–25k triangles, one texture ≤ 2048 px, file ≤ 3 MB
-- [ ] clips named as above (at least `idle` and `walk`)
-- [ ] licence allows a public repository; credit added to `CREDITS.md`
-- [ ] id added to `web/public/models/manifest.json`
