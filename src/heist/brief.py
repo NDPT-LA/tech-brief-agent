@@ -26,6 +26,7 @@ class BriefItem(BriefEntry):
     source: str  # target label, e.g. "OpenAI"
     target: str  # target id
     crew: str  # who lifted it
+    tier: str = "official"  # official | community | press
     published: str | None = None
     score: int | None = None
 

@@ -191,7 +191,8 @@ class HeistTools:
                 raise HeistError(f"{e.loot_id} is {loot['status']}; only cleared loot goes in the brief")
             t = self.targets.get(loot["target"])
             items.append(BriefItem(**e.model_dump(), url=loot["url"], source=t.label if t else loot["target"],
-                                   target=loot["target"], crew=loot["crew"], published=loot["published"],
+                                   target=loot["target"], crew=loot["crew"], tier=t.tier if t else "official",
+                                   published=loot["published"],
                                    score=loot["score"]))
         if len({i.loot_id for i in items}) != len(items):
             raise HeistError("the same loot_id appears twice")

@@ -98,6 +98,7 @@ def test_stash_clear_publish_flow(store):
     [item] = brief["items"]
     assert item["url"] == "https://lab.example/a"  # from the loot, not from the model
     assert item["source"] == "Lab" and item["crew"] == "kitsu" and item["score"] == 4
+    assert item["tier"] == "official"
     actions = [e["action"] for e in store.events()]
     assert actions == ["approach", "case", "grab", "clear", "publish"]
 
