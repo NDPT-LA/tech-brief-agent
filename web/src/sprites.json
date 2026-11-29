@@ -1,0 +1,144 @@
+{
+  "size": [16, 21],
+  "hair": {
+    "fox": { "sides": true, "rows": [
+      "...k........k...",
+      "..kAk.kkkk.kAk..",
+      "..kHHkHHHHkHHk..",
+      "..kHHHHHHHHHHk..",
+      "..kHHHHHHHHHHk..",
+      "..kHHHHHHHHHHk..",
+      "..kHHHSHHSHHHk..",
+      "..kHSSSSSSSSHk.."] },
+    "bob": { "sides": true, "rows": [
+      "................",
+      ".....kkkkkk.....",
+      "....kHHHHHHk....",
+      "...kHHHHHHHHk...",
+      "..kHHHHHHHHHHk..",
+      "..kHHHHHHHHHHk..",
+      "..kHHSHHHHSHHk..",
+      "..kHSSSSSSSSHk.."] },
+    "messy": { "sides": false, "rows": [
+      "....k.kk.k......",
+      "...kHkHHkHkk....",
+      "..kHHHHHHHHHk...",
+      ".kHHHHHHHHHHHk..",
+      "..kHHHHHHHHHHHk.",
+      "..kHHHHHHHHHHk..",
+      "..kHSHHSSHHHSk..",
+      "..kSSSSSSSSSSk.."] },
+    "spiky": { "sides": false, "rows": [
+      "..k..k.k..k..k..",
+      "..kHkHkHkkHkHk..",
+      "..kHHHHHHHHHHk..",
+      ".kHHHHHHHHHHHHk.",
+      "..kHHHHHHHHHHk..",
+      "..kHHHHHHHHHHk..",
+      "..kHSHHSHHSHHk..",
+      "..kSSSSSSSSSSk.."] },
+    "hood": { "sides": true, "rows": [
+      "................",
+      "....kkkkkkkk....",
+      "...kHHHHHHHHk...",
+      "..kHHHHHHHHHHk..",
+      "..kHHhhhhhhHHk..",
+      "..kHhhhhhhhhHk..",
+      "..kHhSSSSSShHk..",
+      "..kHSSSSSSSSHk.."] },
+    "bun": { "sides": true, "rows": [
+      "......kkkk......",
+      ".....kHHHHk.....",
+      "....kkHHHHkk....",
+      "...kHHHHHHHHk...",
+      "..kHHHHHHHHHHk..",
+      "..kHHHHHHHHHHk..",
+      "..kHHHHHSSHHHk..",
+      "..kHSSSSSSSSHk.."] },
+    "slick": { "sides": false, "rows": [
+      "................",
+      "....kkkkkkk.....",
+      "...kHHHHHHHkk...",
+      "..kHHHhHHHHHHk..",
+      "..kHHHHHhHHHHk..",
+      "..kHHHHHHHHHHk..",
+      "..kSHHHHHHHHSk..",
+      "..kSSSSSSSSSSk.."] },
+    "short": { "sides": false, "rows": [
+      "................",
+      "................",
+      ".....kkkkkk.....",
+      "....kHHHHHHk....",
+      "...kHHHHHHHHk...",
+      "..kHHHHHHHHHHk..",
+      "..kHSHHHHHHSHk..",
+      "..kSSSSSSSSSSk.."] },
+    "cap": { "sides": false, "rows": [
+      "................",
+      "................",
+      ".....kkkkkk.....",
+      "....kHHHHHHk....",
+      "...kHHHHHHHHk...",
+      "..kHHHHHHHHHHkk.",
+      "..khhhhhhhhhhhhk",
+      "..kSSSSSSSSSSk.."] }
+  },
+  "eyes": {
+    "normal":  ["..kSwEESSwEESk..", "..kSEEESSEEESk.."],
+    "visor":   ["..kMMMMMMMMMMk..", "..kSSSSSSSSSSk.."],
+    "goggles": ["..kSAAASSAAASk..", "..kSAwASSAwASk.."],
+    "shades":  ["..kkkkkkkkkkkk..", "..kSkkkSSkkkSk.."],
+    "cyber":   ["..kSwEESSAAASk..", "..kSEEESSAMASk.."],
+    "sleepy":  ["..kSSSSSSSSSSk..", "..kSkkkSSkkkSk.."]
+  },
+  "face": [
+    "..kSbSSSSSSbSk..",
+    "...kSSSmmSSSk...",
+    "....kkkkkkkk...."
+  ],
+  "body": {
+    "idle": [
+      "....kjJAAJjk....",
+      "...kJJJAAJJJk...",
+      "..kSkJJAAJJkSk..",
+      "..kSkJJJJJJkSk..",
+      "...kkPPPPPPkk..."],
+    "grab": [
+      "....kjJAAJjk....",
+      "...kJJJAAJJJkk..",
+      "..kSkJJAAJJJJSSk",
+      "..kSkJJJJJJkkkk.",
+      "...kkPPPPPPkk..."],
+    "cheer": [
+      "..kSkjJAAJjkSk..",
+      "..kSkJJAAJJkSk..",
+      "...kJJJAAJJJk...",
+      "...kJJJJJJJJk...",
+      "...kkPPPPPPkk..."]
+  },
+  "legs": {
+    "stand": [
+      "....kPPk.kPPk...",
+      "....kBBk.kBBk...",
+      "...kBBBk.kBBBk.."],
+    "stride": [
+      "...kPPk...kPPk..",
+      "..kBBk.....kBBk.",
+      "..kBBk.....kBBk."]
+  },
+  "base": { "k": "#0d0b16", "S": "#f6d2b8", "b": "#f29b9b", "w": "#ffffff", "m": "#b0565a" },
+  "crew": {
+    "kitsu": { "hair": "fox",   "eyes": "normal",  "pal": { "H": "#ff4fa3", "h": "#c22f7a", "A": "#3ff2ff", "E": "#3ff2ff", "J": "#1d1b2e", "j": "#121022", "P": "#2b2840", "B": "#3ff2ff", "M": "#3ff2ff" } },
+    "doc":   { "hair": "messy", "eyes": "goggles", "pal": { "H": "#e8e6f0", "h": "#a9a6ba", "A": "#ffb347", "E": "#6b4b2a", "J": "#5a3d6b", "j": "#3e2a4b", "P": "#2a2238", "B": "#1a1524", "M": "#ffb347" } },
+    "patch": { "hair": "spiky", "eyes": "normal",  "pal": { "H": "#7dff5a", "h": "#41b52e", "A": "#1d1b2e", "E": "#1e6b2a", "J": "#ffd23f", "j": "#d9a80f", "P": "#3a3550", "B": "#7dff5a", "M": "#7dff5a" } },
+    "ghost": { "hair": "hood",  "eyes": "visor",   "pal": { "H": "#123a4a", "h": "#0b2430", "A": "#3ff2ff", "E": "#3ff2ff", "J": "#16495c", "j": "#0e3040", "P": "#1b2233", "B": "#0d0b16", "M": "#3ff2ff" } },
+    "moth":  { "hair": "bun",   "eyes": "shades",  "pal": { "H": "#9b6bff", "h": "#6a45c0", "A": "#ff4fa3", "E": "#0d0b16", "J": "#e6e6ef", "j": "#b9b9cc", "P": "#2b2840", "B": "#ff4fa3", "M": "#ff4fa3" } },
+    "vega":  { "hair": "slick", "eyes": "cyber",   "pal": { "H": "#2a2238", "h": "#4a3d60", "A": "#ffd166", "E": "#5a3d2a", "J": "#ff3b4f", "j": "#b8222f", "P": "#1d1b2e", "B": "#0d0b16", "M": "#ff3b4f" } }
+  },
+  "npc": [
+    { "hair": "short", "eyes": "sleepy", "pal": { "H": "#5b6378", "h": "#3d4354", "A": "#8a93a8", "E": "#2a2238", "J": "#3d4a5c", "j": "#2b3444", "P": "#232838", "B": "#151824", "M": "#8a93a8" } },
+    { "hair": "cap",   "eyes": "normal", "pal": { "H": "#7a3b5c", "h": "#4f2540", "A": "#c7a3b5", "E": "#2a2238", "J": "#4a3a5c", "j": "#352a44", "P": "#232838", "B": "#151824", "M": "#c7a3b5" } },
+    { "hair": "bob",   "eyes": "sleepy", "pal": { "H": "#c9a07a", "h": "#8f6c4f", "A": "#6c7a8a", "E": "#2a2238", "J": "#2f4a4a", "j": "#223636", "P": "#232838", "B": "#151824", "M": "#6c7a8a" } },
+    { "hair": "short", "eyes": "normal", "pal": { "H": "#d8d4e0", "h": "#9e9aab", "A": "#5c6b7a", "E": "#2a2238", "J": "#5c4a3a", "j": "#45372a", "P": "#232838", "B": "#151824", "M": "#5c6b7a" } }
+  ]
+}

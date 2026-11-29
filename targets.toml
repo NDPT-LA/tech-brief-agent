@@ -1,0 +1,235 @@
+# Targets: the official sources the crew works.
+#
+# Each target belongs to one crew member (see src/heist/crew.py).
+# kind:
+#   feed            RSS/Atom feed                      (url)
+#   arxiv           arXiv API search                   (query)
+#   hf_papers       Hugging Face Daily Papers          (no options)
+#   github_releases GitHub releases of a repo          (repo)
+#   html_index      index page without a feed          (url, pattern = regex the article hrefs match)
+#
+# `domains`: hosts an item's link may point to. The fence drops anything else.
+# html_index targets have no dates: the first run only memorises what is
+# already there ("seeding"), later runs report links that appear.
+
+# ── KITSU · lab infiltrator: the frontier labs ───────────────────────────────
+[[target]]
+id = "openai"
+label = "OpenAI"
+crew = "kitsu"
+kind = "feed"
+url = "https://openai.com/news/rss.xml"
+domains = ["openai.com"]
+
+[[target]]
+id = "anthropic"
+label = "Anthropic"
+crew = "kitsu"
+kind = "html_index"
+url = "https://www.anthropic.com/news"
+pattern = '^/news/[a-z0-9][a-z0-9-]+$'
+domains = ["anthropic.com"]
+
+[[target]]
+id = "deepmind"
+label = "Google DeepMind"
+crew = "kitsu"
+kind = "feed"
+url = "https://deepmind.google/blog/rss.xml"
+domains = ["deepmind.google"]
+
+[[target]]
+id = "google-ai"
+label = "Google AI"
+crew = "kitsu"
+kind = "feed"
+url = "https://blog.google/technology/ai/rss/"
+domains = ["blog.google"]
+
+[[target]]
+id = "meta-ai"
+label = "Meta AI"
+crew = "kitsu"
+kind = "html_index"
+url = "https://ai.meta.com/blog/"
+pattern = '^https://ai\.meta\.com/blog/[a-z0-9][a-z0-9-]+/?$'
+domains = ["ai.meta.com"]
+
+[[target]]
+id = "mistral"
+label = "Mistral AI"
+crew = "kitsu"
+kind = "html_index"
+url = "https://mistral.ai/news"
+pattern = '^/news/[a-z0-9][a-z0-9-]+/?$'
+domains = ["mistral.ai"]
+
+[[target]]
+id = "qwen"
+label = "Qwen"
+crew = "kitsu"
+kind = "feed"
+url = "https://qwenlm.github.io/blog/index.xml"
+domains = ["qwenlm.github.io"]
+
+# ── DOC · paper thief: research ──────────────────────────────────────────────
+[[target]]
+id = "hf-papers"
+label = "HF Daily Papers"
+crew = "doc"
+kind = "hf_papers"
+domains = ["huggingface.co", "arxiv.org"]
+
+[[target]]
+id = "arxiv-rag"
+label = "arXiv · RAG"
+crew = "doc"
+kind = "arxiv"
+query = 'abs:"retrieval-augmented generation" OR abs:"retrieval augmented generation"'
+domains = ["arxiv.org"]
+
+[[target]]
+id = "arxiv-agents"
+label = "arXiv · Agents"
+crew = "doc"
+kind = "arxiv"
+query = '(cat:cs.CL OR cat:cs.AI) AND (abs:"LLM agent" OR abs:"tool use" OR abs:"Model Context Protocol")'
+domains = ["arxiv.org"]
+
+[[target]]
+id = "google-research"
+label = "Google Research"
+crew = "doc"
+kind = "feed"
+url = "https://research.google/blog/rss/"
+domains = ["research.google"]
+
+[[target]]
+id = "msr"
+label = "Microsoft Research"
+crew = "doc"
+kind = "feed"
+url = "https://www.microsoft.com/en-us/research/feed/"
+domains = ["microsoft.com"]
+
+[[target]]
+id = "bair"
+label = "BAIR"
+crew = "doc"
+kind = "feed"
+url = "https://bair.berkeley.edu/blog/feed.xml"
+domains = ["bair.berkeley.edu"]
+
+# ── PATCH · code pickpocket: models, frameworks, serving ─────────────────────
+[[target]]
+id = "hf-blog"
+label = "Hugging Face"
+crew = "patch"
+kind = "feed"
+url = "https://huggingface.co/blog/feed.xml"
+domains = ["huggingface.co"]
+
+[[target]]
+id = "transformers"
+label = "transformers"
+crew = "patch"
+kind = "github_releases"
+repo = "huggingface/transformers"
+domains = ["github.com"]
+
+[[target]]
+id = "vllm"
+label = "vLLM"
+crew = "patch"
+kind = "github_releases"
+repo = "vllm-project/vllm"
+domains = ["github.com"]
+
+[[target]]
+id = "ollama"
+label = "Ollama"
+crew = "patch"
+kind = "github_releases"
+repo = "ollama/ollama"
+domains = ["github.com"]
+
+[[target]]
+id = "pytorch"
+label = "PyTorch"
+crew = "patch"
+kind = "github_releases"
+repo = "pytorch/pytorch"
+domains = ["github.com"]
+
+[[target]]
+id = "llamaindex"
+label = "LlamaIndex"
+crew = "patch"
+kind = "github_releases"
+repo = "run-llama/llama_index"
+domains = ["github.com"]
+
+[[target]]
+id = "langgraph"
+label = "LangGraph"
+crew = "patch"
+kind = "github_releases"
+repo = "langchain-ai/langgraph"
+domains = ["github.com"]
+
+# ── GHOST · netrunner: MCP, agent harnesses, coding agents ───────────────────
+[[target]]
+id = "mcp-spec"
+label = "MCP spec"
+crew = "ghost"
+kind = "github_releases"
+repo = "modelcontextprotocol/modelcontextprotocol"
+domains = ["github.com"]
+
+[[target]]
+id = "mcp-python"
+label = "MCP Python SDK"
+crew = "ghost"
+kind = "github_releases"
+repo = "modelcontextprotocol/python-sdk"
+domains = ["github.com"]
+
+[[target]]
+id = "mcp-ts"
+label = "MCP TS SDK"
+crew = "ghost"
+kind = "github_releases"
+repo = "modelcontextprotocol/typescript-sdk"
+domains = ["github.com"]
+
+[[target]]
+id = "claude-code"
+label = "Claude Code"
+crew = "ghost"
+kind = "github_releases"
+repo = "anthropics/claude-code"
+domains = ["github.com"]
+
+[[target]]
+id = "codex"
+label = "Codex CLI"
+crew = "ghost"
+kind = "github_releases"
+repo = "openai/codex"
+domains = ["github.com"]
+
+[[target]]
+id = "gemini-cli"
+label = "Gemini CLI"
+crew = "ghost"
+kind = "github_releases"
+repo = "google-gemini/gemini-cli"
+domains = ["github.com"]
+
+[[target]]
+id = "github-ai"
+label = "GitHub Blog · AI"
+crew = "ghost"
+kind = "feed"
+url = "https://github.blog/ai-and-ml/feed/"
+domains = ["github.blog"]

@@ -1,0 +1,116 @@
+"""HeistTools without MCP or network: fetch and read are stubbed."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from heist.mcp_server import HeistError, HeistTools
+from heist.sources import Candidate, Target
+from heist.store import Store, loot_id
+
+NOW = datetime.now(UTC)
+
+
+def iso(hours_ago):
+    return (NOW - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+
+
+TARGETS = [
+    Target("lab", "Lab", "kitsu", "feed", ["lab.example"], url="https://lab.example/rss"),
+    Target("idx", "Index", "kitsu", "html_index", ["idx.example"], url="https://idx.example/news", pattern="x"),
+    Target("repo", "Repo", "patch", "github_releases", ["github.com"], repo="o/r"),
+]
+
+FEEDS = {
+    "lab": [Candidate("https://lab.example/a", "A", iso(2), "snippet a"),
+            Candidate("https://lab.example/old", "Old", iso(200)),
+            Candidate("https://evil.example/x", "Off-domain", iso(1))],
+    "idx": [Candidate("https://idx.example/news/1", "One"), Candidate("https://idx.example/news/2", "Two")],
+    "repo": [Candidate("https://github.com/o/r/releases/tag/v2-rc", "rc", iso(1), extra={"prerelease": True})],
+}
+
+
+@pytest.fixture
+def store(tmp_path):
+    return Store(tmp_path / "run", tmp_path / "data")
+
+
+def tools(store, crew="kitsu"):
+    return HeistTools(crew, store, TARGETS, fetch=lambda t: list(FEEDS[t.id]),
+                      read=lambda url: {"title": "T", "description": "", "published": None, "text": "body"})
+
+
+def test_case_target_filters_old_off_domain_and_only_own_targets(store):
+    k = tools(store)
+    out = k.case_target("lab")
+    assert "https://lab.example/a" not in out  # URLs are not shown, only ids
+    data = json.loads(out.split("\n", 1)[1])
+    assert [i["title"] for i in data["new_items"]] == ["A"]
+    assert "nothing new" in k.case_target("lab")  # already cased this run
+    with pytest.raises(HeistError):
+        k.case_target("repo")  # patch's target
+
+
+def test_prereleases_are_skipped(store):
+    assert "nothing new" in tools(store, "patch").case_target("repo")
+
+
+def test_html_index_is_seeded_on_first_visit(store, tmp_path):
+    k = tools(store)
+    assert "First visit" in k.case_target("idx")
+    assert store.list("seeded") and not store.list("cased")
+    store.remember("2026-11-29")
+    # next run: the seeded links are known, a new one is reported
+    store2 = Store(tmp_path / "run2", tmp_path / "data")
+    FEEDS["idx"].append(Candidate("https://idx.example/news/3", "Three"))
+    try:
+        out = tools(store2).case_target("idx")
+    finally:
+        FEEDS["idx"].pop()
+    assert '"Three"' in out and '"One"' not in out
+
+
+def test_stash_clear_publish_flow(store):
+    k = tools(store)
+    k.case_target("lab")
+    lid = loot_id("https://lab.example/a")
+    k.stash_loot(lid, "Lab ra mắt A", "Tóm tắt.", ["LLM"], 4, "quan trọng")
+    with pytest.raises(HeistError):
+        k.stash_loot(lid, "again", "x", [], 4, "")
+
+    fence = tools(store, "moth")
+    assert lid in fence.list_loot("stashed")
+    fence.clear_loot(lid)
+
+    fixer = tools(store, "vega")
+    with pytest.raises(HeistError):
+        fixer.list_loot("stashed")
+    entry = {"loot_id": lid, "headline": "H", "summary": "S", "why_it_matters": "W", "topic": "LLM"}
+    with pytest.raises(HeistError, match="invalid entries"):
+        fixer.publish_brief("T", ["a"], [{**entry, "topic": "Gossip"}])
+    fixer.publish_brief("Đêm đầu tiên", ["a", "b"], [entry], "Xong việc.")
+    brief = json.loads((store.run_dir / "brief.json").read_text())
+    [item] = brief["items"]
+    assert item["url"] == "https://lab.example/a"  # from the loot, not from the model
+    assert item["source"] == "Lab" and item["crew"] == "kitsu" and item["score"] == 4
+    actions = [e["action"] for e in store.events()]
+    assert actions == ["approach", "case", "grab", "clear", "publish"]
+
+
+def test_publish_refuses_uncleared_loot(store):
+    k = tools(store)
+    k.case_target("lab")
+    lid = loot_id("https://lab.example/a")
+    entry = {"loot_id": lid, "headline": "H", "summary": "S", "why_it_matters": "W", "topic": "LLM"}
+    with pytest.raises(HeistError, match="only cleared"):
+        tools(store, "vega").publish_brief("T", ["a"], [entry])
+
+
+def test_fetch_failure_is_reported_not_raised(store):
+    def boom(_t):
+        raise OSError("down")
+
+    k = HeistTools("kitsu", store, TARGETS, fetch=boom)
+    assert "Could not reach Lab" in k.case_target("lab")
+    assert store.events()[-1]["action"] == "bust"

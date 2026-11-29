@@ -1,0 +1,75 @@
+{
+ "date": "2026-11-29",
+ "generated_at": "2026-11-29T23:00:00+00:00",
+ "language": "vi",
+ "title": "[MẪU] Phi vụ thử nghiệm",
+ "tldr": [
+  "Đây là dữ liệu mẫu, không phải tin thật.",
+  "Chạy `uv run heist run` để băng đi làm việc thật.",
+  "Mỗi tin trong bản tin thật đều link về nguồn chính thức."
+ ],
+ "items": [
+  {
+   "loot_id": "sample01",
+   "headline": "[MẪU] Lab A ra mắt model mới với context 2M token",
+   "summary": "Tin mẫu minh hoạ cách một bản tin hiển thị: tên model, con số chính và thay đổi về API được tóm tắt trong 2-4 câu.",
+   "why_it_matters": "Khi chạy thật, phần này nói vì sao kỹ sư AI nên quan tâm.",
+   "topic": "LLM",
+   "url": "https://example.com/sample/1",
+   "source": "Lab A (mẫu)",
+   "target": "lab-a",
+   "crew": "kitsu",
+   "published": "2026-11-29T01:00:00+00:00",
+   "score": 5
+  },
+  {
+   "loot_id": "sample02",
+   "headline": "[MẪU] Bản cập nhật spec MCP thêm cơ chế xác thực mới",
+   "summary": "Ví dụ một tin từ GHOST, netrunner phụ trách MCP, agent harness và coding agent.",
+   "why_it_matters": "Ảnh hưởng tới ai đang viết MCP server/client.",
+   "topic": "MCP",
+   "url": "https://example.com/sample/2",
+   "source": "MCP spec (mẫu)",
+   "target": "mcp-spec",
+   "crew": "ghost",
+   "published": "2026-11-29T02:00:00+00:00",
+   "score": 4
+  },
+  {
+   "loot_id": "sample03",
+   "headline": "[MẪU] Paper đề xuất cách rerank rẻ hơn cho RAG",
+   "summary": "Ví dụ một paper do DOC lấy từ Hugging Face Daily Papers hoặc arXiv.",
+   "why_it_matters": "Gợi ý hướng tối ưu chi phí cho pipeline RAG.",
+   "topic": "RAG",
+   "url": "https://example.com/sample/3",
+   "source": "HF Papers (mẫu)",
+   "target": "hf-papers",
+   "crew": "doc",
+   "published": "2026-11-29T03:00:00+00:00",
+   "score": 4
+  },
+  {
+   "loot_id": "sample04",
+   "headline": "[MẪU] vLLM phát hành bản mới, tăng throughput",
+   "summary": "Ví dụ một release framework do PATCH móc từ GitHub releases.",
+   "why_it_matters": "Ảnh hưởng tới ai đang serve model tự host.",
+   "topic": "Infra",
+   "url": "https://example.com/sample/4",
+   "source": "vLLM (mẫu)",
+   "target": "vllm",
+   "crew": "patch",
+   "published": "2026-11-29T04:00:00+00:00",
+   "score": 3
+  }
+ ],
+ "fixer_note": "Hàng mẫu thôi. Đêm mai mới là phi vụ thật.",
+ "stats": {
+  "targets": 27,
+  "cased": 64,
+  "stashed": 11,
+  "cleared": 6,
+  "dropped": 5,
+  "cost_usd": null
+ },
+ "sample": true
+}

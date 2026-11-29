@@ -1,0 +1,214 @@
+"""The job: scouts in parallel, then the fence, then the fixer.
+
+Each crew member is a `harness.Agent` whose only tools are its role's tools on
+its own heist-mcp process. Afterwards the brief and the event log (the replay
+the site animates) are exported to the site's data folder.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import threading
+import tomllib
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from harness import Agent, AgentConfig, ToolRegistry
+from harness.config import build_provider
+from harness.mcp_client import MCPManager, MCPServerConfig
+
+from heist.brief import Brief, BriefStats
+from heist.crew import CREW, TASKS, CrewMember, system_prompt
+from heist.sources import load_targets
+from heist.store import Store
+
+_print_lock = threading.Lock()
+
+
+def log(who: str, msg: str) -> None:
+    with _print_lock:
+        print(f"[{who:>5}] {msg}", flush=True)
+
+
+@dataclass
+class Settings:
+    language: str = "vi"
+    since_hours: float = 48
+    max_items: int = 12
+    max_stash_per_scout: int = 8
+    max_reads_per_scout: int = 6
+    max_turns: int = 40
+    targets: str = "targets.toml"
+    data_dir: str = "data"
+    runs_dir: str = "runs"
+    site_data_dir: str = "web/public/data"
+    roles: dict[str, str] = field(default_factory=lambda: {"scout": "fast", "fence": "fast", "fixer": "editor"})
+    providers: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path: str | Path = "heist.toml") -> Settings:
+        raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        s = cls(**raw.get("run", {}), providers=raw.get("providers", {}))
+        s.roles.update(raw.get("roles", {}))
+        missing = {p for p in s.roles.values() if p not in s.providers}
+        if missing:
+            raise ValueError(f"heist.toml: roles use undefined provider(s) {sorted(missing)}")
+        return s
+
+
+@dataclass
+class MemberResult:
+    member: str
+    text: str
+    stop_reason: str
+    cost_usd: float | None
+    error: str | None = None
+
+
+def _server_env(member: CrewMember, run_dir: Path, s: Settings, day: str, ignore_seen: bool) -> dict[str, str]:
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "SSL_CERT_FILE", "GITHUB_TOKEN", "GH_TOKEN")
+           if k in os.environ}
+    env.update(HEIST_CREW=member.id, HEIST_RUN_DIR=str(run_dir.resolve()),
+               HEIST_DATA_DIR=str(Path(s.data_dir).resolve()), HEIST_TARGETS=str(Path(s.targets).resolve()),
+               HEIST_SINCE_HOURS=str(s.since_hours), HEIST_LANGUAGE=s.language, HEIST_DAY=day,
+               HEIST_IGNORE_SEEN="1" if ignore_seen else "0")
+    return env
+
+
+ProviderFactory = Callable[[CrewMember], Any]
+
+
+def settings_provider(s: Settings) -> ProviderFactory:
+    return lambda m: build_provider(s.roles[m.role], s.providers[s.roles[m.role]])
+
+
+def run_member(member: CrewMember, s: Settings, run_dir: Path, day: str, ignore_seen: bool,
+               make_provider: ProviderFactory) -> MemberResult:
+    mgr = MCPManager()
+    try:
+        mgr.connect(MCPServerConfig(name="heist", command=sys.executable, args=["-m", "heist.mcp_server"],
+                                    env=_server_env(member, run_dir, s, day, ignore_seen), timeout=120))
+        all_tools = ToolRegistry()
+        mgr.register_tools(all_tools)
+        allowed = {f"mcp__heist__{t}" for t in member.tools}
+        tools = ToolRegistry()
+        for name in sorted(allowed & set(all_tools.tools)):
+            tools.register(all_tools.tools[name])
+
+        def approver(name: str, _args: dict[str, Any], **_: Any) -> bool | str:
+            # Only this member's heist tools exist in its registry; anything else is refused.
+            return True if name in allowed else f"{name} is not one of your tools."
+
+        def on_tool(name: str, args: dict[str, Any], result: str, is_error: bool) -> None:
+            short = name.removeprefix("mcp__heist__")
+            arg = args.get("target_id") or args.get("item_id") or args.get("status") or ""
+            first = result.strip().splitlines()[0] if result.strip() else ""
+            if first.startswith("[untrusted"):
+                first = f"{len(result)} chars"
+            log(member.id, f"{'✗' if is_error else '·'} {short}({arg}) → {first[:90]}")
+
+        provider = make_provider(member)
+        agent = Agent(provider, tools,
+                      AgentConfig(system=system_prompt(member, language=s.language, max_items=s.max_items,
+                                                       max_stash=s.max_stash_per_scout,
+                                                       max_reads=s.max_reads_per_scout),
+                                  max_turns=s.max_turns),
+                      approver=approver, on_tool=on_tool)
+        result = agent.run(TASKS[member.role])
+        log(member.id, f"done ({result.stop_reason}, {result.turns} turns, "
+                       f"${result.cost_usd:.4f})" if result.cost_usd is not None else f"done ({result.stop_reason})")
+        return MemberResult(member.id, result.final_text, result.stop_reason, result.cost_usd)
+    except Exception as exc:  # one member failing must not sink the job
+        log(member.id, f"ERROR {type(exc).__name__}: {exc}")
+        return MemberResult(member.id, "", "error", None, f"{type(exc).__name__}: {exc}")
+    finally:
+        mgr.close()
+
+
+def _quiet_brief(day: str, s: Settings, store: Store, n_targets: int) -> Brief:
+    counts = {st: len(store.list(st)) for st in ("cased", "stashed", "cleared", "dropped")}
+    vi = s.language == "vi"
+    return Brief(
+        date=day, generated_at=datetime.now(UTC).isoformat(timespec="seconds"), language=s.language,
+        title="Đêm yên ắng" if vi else "A quiet night",
+        tldr=["Không có gì đáng kể từ các nguồn chính thức trong khung giờ này." if vi
+              else "Nothing worth reporting from the official sources in this window."],
+        items=[], fixer_note="Hôm nay tàu vắng. Mai quay lại." if vi else "Empty train tonight. Back tomorrow.",
+        stats=BriefStats(targets=n_targets, cased=sum(counts.values()), dropped=counts["dropped"]))
+
+
+def export(day: str, s: Settings, store: Store, brief: Brief) -> Path:
+    site = Path(s.site_data_dir)
+    (site / "briefs").mkdir(parents=True, exist_ok=True)
+    (site / "heists").mkdir(parents=True, exist_ok=True)
+    body = brief.model_dump_json(indent=1)
+    (site / "briefs" / f"{day}.json").write_text(body, encoding="utf-8")
+    (site / "briefs" / "latest.json").write_text(body, encoding="utf-8")
+    events = store.events()
+    t0 = events[0]["t"] if events else 0
+    replay = [{**e, "t": round(e["t"] - t0, 2)} for e in events]
+    (site / "heists" / f"{day}.json").write_text(json.dumps(replay, ensure_ascii=False), encoding="utf-8")
+
+    index_path = site / "index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8")) if index_path.exists() else []
+    index = [e for e in index if e["date"] != day and not e.get("sample")]
+    index.append({"date": day, "title": brief.title, "count": len(brief.items)})
+    index.sort(key=lambda e: e["date"], reverse=True)
+    index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
+    return site / "briefs" / f"{day}.json"
+
+
+def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
+              make_provider: ProviderFactory | None = None) -> Brief:
+    make_provider = make_provider or settings_provider(s)
+    day = day or datetime.now(UTC).date().isoformat()
+    run_dir = Path(s.runs_dir) / day
+    if run_dir.exists():
+        shutil.rmtree(run_dir)  # a rerun starts a fresh job
+    store = Store(run_dir, s.data_dir)
+    if ignore_seen:
+        store.seen.urls.clear()
+        store.seen.targets.clear()
+    targets = load_targets(s.targets)
+    scouts = [m for m in CREW if m.role == "scout"]
+    fence = next(m for m in CREW if m.role == "fence")
+    fixer = next(m for m in CREW if m.role == "fixer")
+    results: list[MemberResult] = []
+
+    def phase(members: list[CrewMember]) -> None:
+        for m in members:
+            store.event(m.id, "enter")
+        with ThreadPoolExecutor(max_workers=len(members)) as ex:
+            for r in ex.map(lambda m: run_member(m, s, run_dir, day, ignore_seen, make_provider), members):
+                results.append(r)
+                store.event(r.member, "exit", stop_reason=r.stop_reason)
+
+    log("job", f"{day}: {len(targets)} targets, {len(scouts)} scouts")
+    phase(scouts)
+    if store.list("stashed"):
+        phase([fence])
+    if store.list("cleared"):
+        phase([fixer])
+
+    brief_path = run_dir / "brief.json"
+    if brief_path.exists():
+        brief = Brief.model_validate_json(brief_path.read_text(encoding="utf-8"))
+    else:
+        if store.list("cleared"):
+            log("job", "the fixer did not publish; writing a quiet brief")
+        brief = _quiet_brief(day, s, store, len(targets))
+    costs = [r.cost_usd for r in results]
+    brief.stats.cost_usd = round(sum(c for c in costs if c is not None), 4) if None not in costs else None
+    out = export(day, s, store, brief)
+    store.remember(day)
+    summary = {"day": day, "brief": str(out), "members": [r.__dict__ for r in results]}
+    (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    log("job", f"published {out} — {len(brief.items)} stories, cost ${brief.stats.cost_usd}")
+    return brief
