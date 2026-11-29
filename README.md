@@ -42,9 +42,9 @@ Free options as of late 2026 (from third-party trackers; check each console for 
 
 | Provider | Key | Free tier | Used for |
 | --- | --- | --- | --- |
-| Gemini | `GEMINI_API_KEY` | ~20 requests/day per Flash model, ~500 for Flash-Lite | fixer, scouts |
-| Mistral | `MISTRAL_API_KEY` | Free mode, no card; limits on the console's Limits page | fence, auditor, scouts |
-| Groq | `GROQ_API_KEY` | ~1000 requests/day, but ~8k tokens/minute: only small requests fit | last resort |
+| Gemini | `GEMINI_API_KEY` | ~20 requests/day per Flash model, ~500 for Flash-Lite | every role (Flash-Lite carries the night) |
+| Mistral | `MISTRAL_API_KEY` | Free mode no longer includes API access (402) as of late 2026; needs billing | off by default |
+| Groq | `GROQ_API_KEY` | ~1000 requests/day, but ~8k tokens/minute: only small requests fit | scouts' fallback |
 | Claude | `ANTHROPIC_API_KEY` | paid | end of every chain |
 
 A night takes roughly 40–50 requests: three per scout, a few per round for the fence, fixer and auditor, and a few for follow-ups.

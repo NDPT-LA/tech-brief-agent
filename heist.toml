@@ -23,17 +23,19 @@ site_data_dir = "web/public/data"
 
 # Each role has a chain of providers. A provider whose API key is not set is skipped;
 # when one runs out of quota (429 per day), is not served (403/404) or cannot take the
-# request (413), the next one takes over for the rest of the night. Set any keys you have:
+# request (413), the next one takes over for the rest of the night; an overloaded provider
+# (5xx) or a malformed tool call only skips it for that request. Set any keys you have:
 #   GEMINI_API_KEY   aistudio.google.com/apikey        free, no card
-#   MISTRAL_API_KEY  console.mistral.ai (Free mode)    free, no card
-#   GROQ_API_KEY     console.groq.com                  free, no card
+#   GROQ_API_KEY     console.groq.com                  free, no card (small requests only)
+#   MISTRAL_API_KEY  console.mistral.ai                needs billing: Free mode has no API access
+#                                                      since late 2026 (402); add mistral-* back then
 #   ANTHROPIC_API_KEY                                  paid
-# The auditor starts on a different model family than the fixer: a second opinion.
+# The auditor starts on a different model than the fixer: a second opinion.
 [roles]
-scout   = ["gemini-lite", "mistral-small", "gemini-35", "mistral-medium", "groq-120b", "fast"]
-fence   = ["mistral-medium", "gemini-38", "gemini-lite", "mistral-small", "editor"]
-fixer   = ["gemini-38", "mistral-medium", "gemini-35", "editor"]
-auditor = ["mistral-medium", "gemini-38", "gemini-lite", "editor"]
+scout   = ["gemini-lite", "gemini-35", "groq-120b", "fast"]
+fence   = ["gemini-lite", "gemini-38", "gemini-35", "editor"]
+fixer   = ["gemini-38", "gemini-lite", "gemini-35", "editor"]
+auditor = ["gemini-35", "gemini-lite", "gemini-38", "editor"]
 
 # Pin a member to its own chain (overrides its role):
 # [members]
@@ -91,7 +93,7 @@ price_input = 0
 price_output = 0
 rpm = 10
 
-# ── Mistral (Free mode: no card; limits shown on the console's Limits page) ──
+# ── Mistral (needs billing on the account: Free mode answers 402 since late 2026) ──
 [providers.mistral-small]
 type = "openai"
 base_url = "https://api.mistral.ai/v1"
