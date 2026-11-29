@@ -27,6 +27,14 @@ scout = ["gemini-scout", "gemini-editor"]
 fence = ["gemini-editor", "gemini-scout"]
 fixer = ["gemini-editor", "gemini-scout"]
 
+# Token budget per crew member (input incl. cached + output). A member that spends it
+# is stopped before its next request; what it already stashed is kept. Sized to stop
+# a looping agent, not a normal night (a scout uses roughly 50-100k).
+[budget]
+scout = 200000
+fence = 200000
+fixer = 150000
+
 # Providers use harness's format (see NDPT-LA/harness, harness.example.toml).
 #
 # clearance = "restricted": the crew only ever reads public web content, so a

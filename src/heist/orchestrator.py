@@ -24,9 +24,10 @@ from harness import Agent, AgentConfig, ToolRegistry
 from harness.config import build_provider
 from harness.mcp_client import MCPManager, MCPServerConfig
 
-from heist import failover
+from heist import auth, failover
 from heist.brief import Brief, BriefStats
-from heist.crew import CREW, CrewMember, system_prompt, task
+from heist.budget import Budget, tokens
+from heist.crew import CREW, CrewMember, max_clear, system_prompt, task
 from heist.sources import load_targets
 from heist.store import Store
 
@@ -55,11 +56,13 @@ class Settings:
     roles: dict[str, str | list[str]] = field(
         default_factory=lambda: {"scout": "fast", "fence": "fast", "fixer": "editor"})
     providers: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # role -> token budget per member (input + output); missing or 0: unlimited
+    budget: dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: str | Path = "heist.toml") -> Settings:
         raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-        s = cls(**raw.get("run", {}), providers=raw.get("providers", {}))
+        s = cls(**raw.get("run", {}), providers=raw.get("providers", {}), budget=dict(raw.get("budget", {})))
         s.roles.update(raw.get("roles", {}))
         missing = {p for chain in s.roles.values() for p in ([chain] if isinstance(chain, str) else chain)
                    if p not in s.providers}
@@ -75,15 +78,19 @@ class MemberResult:
     stop_reason: str
     cost_usd: float | None
     error: str | None = None
+    tokens: int = 0
 
 
-def _server_env(member: CrewMember, run_dir: Path, s: Settings, day: str, ignore_seen: bool) -> dict[str, str]:
+def _server_env(member: CrewMember, run_dir: Path, s: Settings, day: str, ignore_seen: bool,
+                token: str) -> dict[str, str]:
     env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "SSL_CERT_FILE", "GITHUB_TOKEN", "GH_TOKEN")
            if k in os.environ}
     env.update(HEIST_CREW=member.id, HEIST_RUN_DIR=str(run_dir.resolve()),
                HEIST_DATA_DIR=str(Path(s.data_dir).resolve()), HEIST_TARGETS=str(Path(s.targets).resolve()),
                HEIST_SINCE_HOURS=str(s.since_hours), HEIST_LANGUAGE=s.language, HEIST_DAY=day,
-               HEIST_IGNORE_SEEN="1" if ignore_seen else "0")
+               HEIST_IGNORE_SEEN="1" if ignore_seen else "0", HEIST_TOKEN=token,
+               HEIST_MAX_STASH=str(s.max_stash_per_scout), HEIST_MAX_READS=str(s.max_reads_per_scout),
+               HEIST_MAX_CLEAR=str(max_clear(s.max_items)), HEIST_MAX_ITEMS=str(s.max_items))
     return env
 
 
@@ -107,11 +114,12 @@ def settings_provider(s: Settings) -> ProviderFactory:
 
 
 def run_member(member: CrewMember, s: Settings, run_dir: Path, day: str, ignore_seen: bool,
-               make_provider: ProviderFactory, job: str) -> MemberResult:
+               make_provider: ProviderFactory, job: str, token: str) -> MemberResult:
     mgr = MCPManager()
+    budget: Budget | None = None
     try:
         mgr.connect(MCPServerConfig(name="heist", command=sys.executable, args=["-m", "heist.mcp_server"],
-                                    env=_server_env(member, run_dir, s, day, ignore_seen), timeout=120))
+                                    env=_server_env(member, run_dir, s, day, ignore_seen, token), timeout=120))
         all_tools = ToolRegistry()
         mgr.register_tools(all_tools)
         allowed = {f"mcp__heist__{t}" for t in member.tools}
@@ -132,6 +140,9 @@ def run_member(member: CrewMember, s: Settings, run_dir: Path, day: str, ignore_
             log(member.id, f"{'✗' if is_error else '·'} {short}({arg}) → {first[:90]}")
 
         provider = make_provider(member)
+        limit = int(s.budget.get(member.role) or 0)
+        if limit:
+            provider = budget = Budget(provider, limit, who=member.id)
         agent = Agent(provider, tools,
                       AgentConfig(system=system_prompt(member, language=s.language, max_items=s.max_items,
                                                        max_stash=s.max_stash_per_scout,
@@ -141,10 +152,12 @@ def run_member(member: CrewMember, s: Settings, run_dir: Path, day: str, ignore_
         result = agent.run(job)
         log(member.id, f"done ({result.stop_reason}, {result.turns} turns, "
                        f"${result.cost_usd:.4f})" if result.cost_usd is not None else f"done ({result.stop_reason})")
-        return MemberResult(member.id, result.final_text, result.stop_reason, result.cost_usd)
+        return MemberResult(member.id, result.final_text, result.stop_reason, result.cost_usd,
+                            tokens=tokens(result.usage))
     except Exception as exc:  # one member failing must not sink the job
         log(member.id, f"ERROR {type(exc).__name__}: {exc}")
-        return MemberResult(member.id, "", "error", None, f"{type(exc).__name__}: {exc}")
+        return MemberResult(member.id, "", "error", None, f"{type(exc).__name__}: {exc}",
+                            tokens=budget.used if budget else 0)
     finally:
         mgr.close()
 
@@ -217,6 +230,7 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
     if run_dir.exists():
         shutil.rmtree(run_dir)  # a rerun starts a fresh job
     store = Store(run_dir, s.data_dir)
+    run_key = auth.create_run_key(run_dir)  # crew tokens are derived from it; deleted when the run ends
     if ignore_seen:
         store.seen.urls.clear()
         store.seen.targets.clear()
@@ -234,39 +248,43 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
 
     def one(m: CrewMember) -> MemberResult:
         store.event(m.id, "enter")
-        r = run_member(m, s, run_dir, day, ignore_seen, make_provider, job_for(m))
-        store.event(m.id, "exit", stop_reason=r.stop_reason)
+        token = auth.issue(run_key, run_dir.name, m.id, m.role)
+        r = run_member(m, s, run_dir, day, ignore_seen, make_provider, job_for(m), token)
+        store.event(m.id, "exit", stop_reason=r.stop_reason, tokens=r.tokens)
         return r
 
     def phase(members: list[CrewMember]) -> None:
         with ThreadPoolExecutor(max_workers=max(1, min(len(members), s.parallel))) as ex:
             results.extend(ex.map(one, members))
 
-    log("job", f"{day}: {len(targets)} targets, {len(scouts)} scouts")
-    phase(scouts)
-    if store.list("stashed"):
-        phase([fence])
-    if store.list("cleared"):
-        phase([fixer])
-
-    brief_path = run_dir / "brief.json"
-    if brief_path.exists():
-        brief = Brief.model_validate_json(brief_path.read_text(encoding="utf-8"))
-    else:
+    try:
+        log("job", f"{day}: {len(targets)} targets, {len(scouts)} scouts")
+        phase(scouts)
+        if store.list("stashed"):
+            phase([fence])
         if store.list("cleared"):
-            log("job", "the fixer did not publish; writing a quiet brief")
-        brief = _quiet_brief(day, s, store, len(targets))
-    costs = [r.cost_usd for r in results]
-    brief.stats.cost_usd = round(sum(c for c in costs if c is not None), 4) if None not in costs else None
-    out = export(day, s, store, brief)
-    export_crew(s, targets)
-    store.remember(day, unfinished={r.member for r in results if r.stop_reason != "end_turn"})
-    failed = [f"{r.member}: {r.error or r.stop_reason}" for r in results if r.stop_reason != "end_turn"]
-    if failed:
-        log("job", "members that did not finish: " + "; ".join(failed))
-        if os.environ.get("GITHUB_ACTIONS"):  # a visible warning on the run, which still commits what it got
-            print(f"::warning title=heist::{len(failed)} crew member(s) did not finish: " + "; ".join(failed)[:900])
-    summary = {"day": day, "brief": str(out), "members": [r.__dict__ for r in results]}
-    (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
-    log("job", f"published {out} — {len(brief.items)} stories, cost ${brief.stats.cost_usd}")
+            phase([fixer])
+
+        brief_path = run_dir / "brief.json"
+        if brief_path.exists():
+            brief = Brief.model_validate_json(brief_path.read_text(encoding="utf-8"))
+        else:
+            if store.list("cleared"):
+                log("job", "the fixer did not publish; writing a quiet brief")
+            brief = _quiet_brief(day, s, store, len(targets))
+        costs = [r.cost_usd for r in results]
+        brief.stats.cost_usd = round(sum(c for c in costs if c is not None), 4) if None not in costs else None
+        out = export(day, s, store, brief)
+        export_crew(s, targets)
+        store.remember(day, unfinished={r.member for r in results if r.stop_reason != "end_turn"})
+        failed = [f"{r.member}: {r.error or r.stop_reason}" for r in results if r.stop_reason != "end_turn"]
+        if failed:
+            log("job", "members that did not finish: " + "; ".join(failed))
+            if os.environ.get("GITHUB_ACTIONS"):  # a visible warning on the run, which still commits what it got
+                print(f"::warning title=heist::{len(failed)} crew member(s) did not finish: " + "; ".join(failed)[:900])
+        summary = {"day": day, "brief": str(out), "members": [r.__dict__ for r in results]}
+        (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+        log("job", f"published {out} — {len(brief.items)} stories, cost ${brief.stats.cost_usd}")
+    finally:
+        auth.revoke(run_dir)  # every crew token dies with the run
     return brief

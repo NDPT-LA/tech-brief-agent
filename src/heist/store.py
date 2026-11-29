@@ -4,6 +4,11 @@
                      MCP server processes (one per crew member) share it.
 - data_dir/seen.json URLs already cased on earlier runs, and which index-page
                      targets were seeded. Only the orchestrator writes it.
+
+Access control lives in the database too, not only in the tools: every
+connection is opened as an actor (a crew member and its role, or the
+orchestrator), and triggers refuse any write that actor may not make. A bug
+in a tool cannot move loot it does not own or skip a step of the pipeline.
 """
 
 from __future__ import annotations
@@ -52,7 +57,47 @@ CREATE TABLE IF NOT EXISTS events (
     data TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS seeded (target TEXT PRIMARY KEY);
+
+-- Guards. heist_actor() and heist_role() are defined per connection (Store);
+-- a connection without them cannot write at all.
+CREATE TRIGGER IF NOT EXISTS loot_insert_guard BEFORE INSERT ON loot
+WHEN NOT (heist_role() = 'scout' AND NEW.crew = heist_actor() AND NEW.status IN ('cased', 'seeded'))
+BEGIN SELECT RAISE(ABORT, 'access denied: only a scout adds loot, as itself, cased or seeded'); END;
+
+CREATE TRIGGER IF NOT EXISTS loot_update_guard BEFORE UPDATE ON loot
+WHEN NEW.id IS NOT OLD.id OR NEW.url IS NOT OLD.url OR NEW.target IS NOT OLD.target OR NEW.crew IS NOT OLD.crew
+  OR NEW.title IS NOT OLD.title OR NEW.published IS NOT OLD.published OR NEW.snippet IS NOT OLD.snippet
+  OR NOT (
+    (heist_role() = 'scout' AND OLD.crew = heist_actor() AND OLD.status = 'cased' AND NEW.status = 'stashed')
+    OR (heist_role() = 'fence' AND OLD.status = 'stashed' AND NEW.status IN ('cleared', 'dropped')
+        AND NEW.headline IS OLD.headline AND NEW.summary IS OLD.summary AND NEW.topics IS OLD.topics
+        AND NEW.score IS OLD.score AND NEW.why IS OLD.why))
+BEGIN SELECT RAISE(ABORT, 'access denied: this change to the loot is not allowed for this role'); END;
+
+CREATE TRIGGER IF NOT EXISTS loot_delete_guard BEFORE DELETE ON loot
+BEGIN SELECT RAISE(ABORT, 'access denied: loot is never deleted'); END;
+
+CREATE TRIGGER IF NOT EXISTS seeded_guard BEFORE INSERT ON seeded
+WHEN heist_role() != 'scout'
+BEGIN SELECT RAISE(ABORT, 'access denied: only scouts seed targets'); END;
+
+CREATE TRIGGER IF NOT EXISTS events_insert_guard BEFORE INSERT ON events
+WHEN NOT ((heist_role() = 'orchestrator' AND NEW.action IN ('enter', 'exit'))
+          OR (heist_role() != 'orchestrator' AND NEW.crew = heist_actor()))
+BEGIN SELECT RAISE(ABORT, 'access denied: a crew member writes only its own events'); END;
+
+CREATE TRIGGER IF NOT EXISTS events_update_guard BEFORE UPDATE ON events
+BEGIN SELECT RAISE(ABORT, 'access denied: the event log is append-only'); END;
+
+CREATE TRIGGER IF NOT EXISTS events_delete_guard BEFORE DELETE ON events
+BEGIN SELECT RAISE(ABORT, 'access denied: the event log is append-only'); END;
 """
+
+ROLES = ("scout", "fence", "fixer", "orchestrator")
+
+
+class AccessDenied(Exception):
+    """A write the database refused for this actor."""
 
 
 class _Locked:
@@ -63,7 +108,12 @@ class _Locked:
 
     def execute(self, sql: str, params: Iterable[Any] = ()) -> _Rows:
         with self.lock:
-            cur = self.conn.execute(sql, tuple(params))
+            try:
+                cur = self.conn.execute(sql, tuple(params))
+            except sqlite3.DatabaseError as exc:
+                if "access denied" in str(exc):
+                    raise AccessDenied(str(exc)) from None
+                raise
             return _Rows(cur.fetchall(), cur.rowcount)
 
     def executescript(self, sql: str) -> None:
@@ -115,23 +165,38 @@ class Seen:
 
 
 class Store:
-    def __init__(self, run_dir: str | Path, data_dir: str | Path):
+    def __init__(self, run_dir: str | Path, data_dir: str | Path, *, actor: str = "orchestrator",
+                 role: str = "orchestrator", seen: Seen | None = None):
+        if role not in ROLES:
+            raise ValueError(f"unknown role {role!r}")
         self.run_dir = Path(run_dir)
+        self.data_dir = Path(data_dir)
         self.run_dir.mkdir(parents=True, exist_ok=True)
-        self.seen = Seen(Path(data_dir) / "seen.json")
+        self.actor, self.role = actor, role
+        self.seen = seen or Seen(self.data_dir / "seen.json")
         # MCP servers run sync tools on worker threads: one connection, serialised by a lock.
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(self.run_dir / "heist.db", timeout=30, isolation_level=None,
                                      check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._conn.create_function("heist_actor", 0, lambda: actor, deterministic=True)
+        self._conn.create_function("heist_role", 0, lambda: role, deterministic=True)
         self.db = _Locked(self._conn, self._lock)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+
+    def as_actor(self, actor: str, role: str) -> Store:
+        """The same run, through a connection that acts as `actor`."""
+        return Store(self.run_dir, self.data_dir, actor=actor, role=role, seen=self.seen)
 
     # -- events ------------------------------------------------------------------
     def event(self, crew: str, action: str, **data: Any) -> None:
         self.db.execute("INSERT INTO events (t, crew, action, data) VALUES (?, ?, ?, ?)",
                         (time.time(), crew, action, json.dumps(data, ensure_ascii=False)))
+
+    def count_events(self, crew: str, action: str) -> int:
+        row = self.db.execute("SELECT COUNT(*) AS n FROM events WHERE crew=? AND action=?", (crew, action)).fetchone()
+        return int(row["n"]) if row else 0
 
     def events(self) -> list[dict[str, Any]]:
         rows = self.db.execute("SELECT * FROM events ORDER BY seq").fetchall()

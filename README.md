@@ -53,6 +53,22 @@ Not included: Reddit (blocks unauthenticated clients, including GitHub's runners
 
 The characters are original pixel designs. Each run also writes [`web/public/data/crew.json`](web/public/data/crew.json): every member with its role, colour and sources, for the site.
 
+## Access control
+
+Every crew member gets only what its role needs, enforced in layers, so that one failing layer is caught by the next:
+
+| Layer | Where | What it enforces |
+| --- | --- | --- |
+| Tools per role | `build_server` + the agent's registry and approver | a scout's server has no `clear_loot` or `publish_brief`; the agent has no other tools at all (no shell, no files) |
+| Crew tokens | [`auth.py`](src/heist/auth.py) | each run creates a key (mode 0600); a `heist-mcp` process starts only with an HMAC token for its member and role, and every token is revoked when the run ends |
+| Checks in the tools | [`mcp_server.py`](src/heist/mcp_server.py) | scouts case only their own targets and stash only their own loot; the fence drops, dedupes and clears only stashed loot; the fixer sees and publishes only cleared loot, once; `read_article` and `verify_loot` take loot ids, never URLs |
+| Hard limits | `Limits` in the server, from `heist.toml` | stash per scout, reads per member, cleared items per run, stories per brief |
+| The database | triggers in [`store.py`](src/heist/store.py) | each connection acts as one member; SQLite refuses writes outside its role (loot moves only `cased → stashed` by its owner, `stashed → cleared/dropped` by the fence, text untouched), nothing is deleted, the event log is append-only and per member |
+| Token budget | [`budget.py`](src/heist/budget.py), `[budget]` in `heist.toml` | a member that spends its budget is stopped before its next request |
+| Untrusted content | prompts and tool results | everything from the web is marked as data, never instructions |
+
+Over stdio the orchestrator spawns every server itself, so the tokens guard against other processes and mistakes rather than code running as the same user. They are ready for an HTTP transport, where they would travel in an `Authorization` header.
+
 ## Run it locally
 
 Requires Python 3.11+, [uv](https://docs.astral.sh/uv/) and Node 20+.
@@ -89,6 +105,8 @@ src/heist/
   crew.py          crew, roles, system prompts
   orchestrator.py  phases, harness agents, export to the site
   failover.py      switch models when one runs out of quota
+  budget.py        token budget per crew member
+  auth.py          per-run crew tokens for heist-mcp
   brief.py         brief schema (pydantic), shared with the site
   cli.py           heist run | targets | case
 web/               Vite + TypeScript site: train scene (canvas), station board

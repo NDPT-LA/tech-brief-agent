@@ -132,6 +132,11 @@ article), why_it_matters for AI engineers, and a topic from: {topics}.
 3. If publish_brief returns an error, fix the input and call it again. Then reply with one line.
 """
 
+def max_clear(max_items: int) -> int:
+    """How many items the fence may clear: some headroom over the brief's size for the fixer to choose."""
+    return max_items + max_items // 2
+
+
 LANGUAGES = {"vi": "Vietnamese", "en": "English"}
 
 
@@ -141,7 +146,7 @@ def system_prompt(member: CrewMember, *, language: str, max_items: int, max_stas
     if member.role == "scout":
         return common + _SCOUT.format(max_stash=max_stash, max_reads=max_reads)
     if member.role == "fence":
-        return common + _FENCE.format(max_clear=max_items + max_items // 2)
+        return common + _FENCE.format(max_clear=max_clear(max_items))
     return common + _FIXER.format(max_items=max_items, topics=", ".join(TOPICS))
 
 

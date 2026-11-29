@@ -156,7 +156,9 @@ domains = ["127.0.0.1"]
         {"date": "2026-11-29", "title": "M-9 lên sàn", "count": 1}]
     actions = [(e["crew"], e["action"]) for e in json.loads((site_dir / "heists" / "2026-11-29.json").read_text())]
     assert ("kitsu", "grab") in actions and ("moth", "clear") in actions and ("vega", "publish") in actions
-    assert ("moth", "drop") in actions
+    # the fence may only drop stashed loot: dropping an item no scout stashed is refused, and nothing moves
+    assert ("moth", "drop") not in actions
+    assert "only stashed items can be dropped" in str(clients["moth"].requests[2]["messages"])
     assert actions[-1] == ("vega", "exit")
     crew = {m["id"]: m for m in json.loads((site_dir / "crew.json").read_text())}
     assert crew["kitsu"]["targets"] == [{"id": "lab", "label": "Lab", "kind": "feed", "tier": "official"}]
