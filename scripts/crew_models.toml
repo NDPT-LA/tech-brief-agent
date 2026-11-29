@@ -1,25 +1,12 @@
-# The crew's 3D models: prompts and animations for scripts/crew_models.py (Tripo API).
+# The crew's look: the prompts for their concept art (scripts/crew_free.py concept, FLUX.1-schnell).
 # docs/crew-models.md explains the pipeline. The designs are the crew's own.
 
 [style]
-# Prefixed to every member's brief (the whole prompt must stay under 1024 characters).
-prompt = """Chibi 3D character figure, about 2.5 heads tall, big round head, small body, cute stylised face \
-with large expressive eyes and a small mouth, soft hand-painted textures, matte vinyl toy finish, clean \
-readable silhouette, cyberpunk night-city streetwear with small neon accents, chunky boots, standing in \
-A-pose with arms slightly away from the body, full body, front view, game-ready, original design."""
-negative = "realistic proportions, photorealistic skin, text, logo, watermark, extra limbs, weapon, gun, base, pedestal, multiple characters"
-
-[animations]
-# Our state -> Tripo preset (rig v1.0-20240301, biped). Retargeted five at a time, 10 credits each.
-idle = "preset:biped:idle"
-walk = "preset:biped:walk"
-run = "preset:biped:run"
-type = "preset:biped:play_mobile_game"
-nod = "preset:biped:agree"
-angry = "preset:biped:angry_01"
-cheer = "preset:biped:cheer"
-talk = "preset:biped:make_a_call_01"
-sit = "preset:biped:sit"
+# Each member's brief goes in at {brief}. Changing it changes every concept made from now on.
+concept = """3D render of a single chibi vinyl toy figure, full body, front view, centered, standing straight \
+with arms slightly away from the body, plain light grey background, soft studio lighting, cute stylised \
+character, about 2.5 heads tall with a big round head and large expressive eyes. {brief} Cyberpunk \
+streetwear. Matte painted finish, clean silhouette, no text, no logo."""
 
 [crew.kitsu]
 brief = """Young woman, the lab infiltrator: long bright pink hair in two low twin-tails with a fringe, a \

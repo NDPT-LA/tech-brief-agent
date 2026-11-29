@@ -7,12 +7,14 @@
   uv run --with gradio_client --with truststore python scripts/crew_free.py model [ids...] [--seed N]
       the concept turned into a textured 3D model with TRELLIS.2 (MIT): web/public/models/<id>.glb + manifest
   ... crew_free.py daily
-      the next steps that fit today's free quota: missing concepts (and their standees), then models
+      the missing concepts that fit today's free quota, each with its standee (the 3D model is made locally,
+      with scripts/crew_triposr.py, where you can look at it before it goes on the site)
 
 Prompts: scripts/crew_models.toml (the member briefs). Set HF_TOKEN in .env (a free Hugging Face account,
 read token) for a usable daily GPU quota; without it the anonymous quota covers about one model a day.
 Models come out as static figurines: the site animates them as toys (hops, bobs, tilts), no rig needed.
-Until a member has a model, the site shows the standee.
+Until a member has a model, the site shows the standee. scripts/crew_triposr.py makes the models on this
+computer instead (TripoSR on the CPU, no quota); `model <id>` replaces such a model with a TRELLIS.2 one.
 """
 
 from __future__ import annotations
@@ -33,15 +35,8 @@ CONCEPTS = ROOT / "assets" / "crew" / "concepts"
 SITE = ROOT / "web" / "public" / "models"
 WORK = ROOT / "runs" / "crew-free"
 CREDIT = ("Crew concept art made with FLUX.1-schnell (Apache-2.0) from the prompts in scripts/crew_models.toml, "
-          "cut out with rembg; 3D models made from it with Microsoft TRELLIS.2 (MIT).")
+          "cut out with rembg; 3D models made from it with TripoSR (MIT) or Microsoft TRELLIS.2 (MIT).")
 PORTRAITS = ROOT / "web" / "src" / "assets"
-
-
-
-CONCEPT_STYLE = ("3D render of a single chibi vinyl toy figure, full body, front view, centered, standing straight "
-                 "with arms slightly away from the body, plain light grey background, soft studio lighting, cute "
-                 "stylised character, about 2.5 heads tall with a big round head and large expressive eyes. {brief} "
-                 "Cyberpunk streetwear. Matte painted finish, clean silhouette, no text, no logo.")
 
 
 def load_dotenv() -> None:
@@ -63,11 +58,11 @@ def client(space: str):
     return Client(space, token=os.environ.get("HF_TOKEN") or None, verbose=False)
 
 
-def concept(member: str, brief: str, seed: int) -> Path:
+def concept(member: str, style: str, brief: str, seed: int) -> Path:
     from PIL import Image
 
     flux = client("black-forest-labs/FLUX.1-schnell")
-    image, _ = flux.predict(prompt=CONCEPT_STYLE.format(brief=" ".join(brief.split())), seed=seed,
+    image, _ = flux.predict(prompt=style.format(brief=" ".join(brief.split())), seed=seed,
                             randomize_seed=False, width=768, height=1024, num_inference_steps=4, api_name="/infer")
     path = image["path"] if isinstance(image, dict) else image
     CONCEPTS.mkdir(parents=True, exist_ok=True)
@@ -105,7 +100,7 @@ def model(member: str, seed: int) -> Path:
     raw = WORK / f"{member}.glb"
     shutil.copyfile(download if isinstance(download, str) else download["path"], raw)
     optimise(raw, SITE / f"{member}.glb")
-    publish(member, model=True)
+    publish(member, model="trellis")
     return SITE / f"{member}.glb"
 
 
@@ -134,7 +129,8 @@ def sprite(member: str) -> Path:
     return out
 
 
-def publish(member: str, *, sprite: str | None = None, model: bool = False) -> None:
+def publish(member: str, *, sprite: str | None = None, model: str | None = None) -> None:
+    """List what exists for the member in the site's manifest; `model` names the tool that made <id>.glb."""
     path = SITE / "manifest.json"
     manifest = json.loads(path.read_text()) if path.exists() else []
     if isinstance(manifest, list):
@@ -145,7 +141,7 @@ def publish(member: str, *, sprite: str | None = None, model: bool = False) -> N
     if sprite:
         entry["sprite"] = sprite
     if model:  # the standee stays listed: the site falls back to it if the model fails to load
-        entry.update({"file": f"{member}.glb", "figurine": True, "yaw": entry.get("yaw", 0)})
+        entry.update({"file": f"{member}.glb", "figurine": True, "yaw": entry.get("yaw", 0), "source": model})
     models.append(entry)
     manifest["models"] = sorted(models, key=lambda m: order.index(m["id"]) if m["id"] in order else 99)
     manifest["credit"] = CREDIT
@@ -160,20 +156,21 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=7)
     args = p.parse_args()
     load_dotenv()
-    crew = tomllib.loads(CONFIG.read_text(encoding="utf-8"))["crew"]
+    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    crew = config["crew"]
     ids = args.ids or list(crew)
     unknown = [m for m in ids if m not in crew]
     if unknown:
         sys.exit(f"unknown member(s) {unknown}")
-    if args.command == "daily":  # what today's free quota allows, in order: concepts, then models
+    if args.command == "daily":  # the concepts today's free quota allows, each with its standee
         jobs = [("concept", m) for m in ids if not (CONCEPTS / f"{m}.png").exists()]
-        jobs += [("model", m) for m in ids if not (SITE / f"{m}.glb").exists()]
     else:
         jobs = [(args.command, m) for m in ids]
     for command, member in jobs:
         try:
             if command == "concept":
-                print(f"  {member}: {concept(member, crew[member]['brief'], args.seed)}", flush=True)
+                print(f"  {member}: {concept(member, config['style']['concept'], crew[member]['brief'], args.seed)}",
+                      flush=True)
                 if args.command == "daily":
                     print(f"  {member}: standee {sprite(member)}", flush=True)
             elif command == "sprite":

@@ -1,42 +1,78 @@
 {
  "version": 2,
- "credit": "Crew concept art made with FLUX.1-schnell (Apache-2.0) from the prompts in scripts/crew_models.toml; cut out with rembg.",
+ "credit": "Crew concept art made with FLUX.1-schnell (Apache-2.0) from the prompts in scripts/crew_models.toml, cut out with rembg; 3D models made from it with TripoSR (MIT) or Microsoft TRELLIS.2 (MIT).",
  "models": [
   {
    "id": "kitsu",
-   "sprite": "sprites/kitsu.png"
+   "sprite": "sprites/kitsu.png",
+   "file": "kitsu.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   },
   {
    "id": "doc",
-   "sprite": "sprites/doc.png"
+   "sprite": "sprites/doc.png",
+   "file": "doc.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   },
   {
    "id": "patch",
-   "sprite": "sprites/patch.png"
+   "sprite": "sprites/patch.png",
+   "file": "patch.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   },
   {
    "id": "ghost",
-   "sprite": "sprites/ghost.png"
+   "sprite": "sprites/ghost.png",
+   "file": "ghost.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   },
   {
    "id": "lens",
-   "sprite": "sprites/lens.png"
+   "sprite": "sprites/lens.png",
+   "file": "lens.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   },
   {
    "id": "riot",
-   "sprite": "sprites/riot.png"
+   "sprite": "sprites/riot.png",
+   "file": "riot.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   },
   {
    "id": "wire",
-   "sprite": "sprites/wire.png"
+   "sprite": "sprites/wire.png",
+   "file": "wire.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   },
   {
    "id": "moth",
-   "sprite": "sprites/moth.png"
+   "sprite": "sprites/moth.png",
+   "file": "moth.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   },
   {
    "id": "vega",
-   "sprite": "sprites/vega.png"
+   "sprite": "sprites/vega.png",
+   "file": "vega.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   }
  ]
 }

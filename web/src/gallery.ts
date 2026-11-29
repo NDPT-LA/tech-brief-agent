@@ -1,8 +1,10 @@
-// Dev-only lineup of the crew for character design: /gallery.html (?turn=1 spins them, ?only=kitsu,vega)
+// Dev-only lineup of the crew for character design: /gallery.html (?turn=1 spins them, ?only=kitsu,vega,
+// ?heading=180 shows their backs)
 import * as T from "three";
 import { CREW_IDS } from "./crew";
 import { buildChibi, poseRig, sit } from "./stage/chibi";
 import { HEISTS, HIDEOUT } from "./stage/places";
+import { loadCrewModels, type CrewModel } from "./stage/models";
 import type { Action } from "./types";
 
 const params = new URL(location.href).searchParams;
@@ -47,8 +49,20 @@ const rigs = ids.map((id, i) => {
     rig.root.position.set(x, 0, z);
     rig.heading.rotation.y = activity?.facing ?? .3;
   } else rig.root.position.set((i - (ids.length - 1) / 2) * 1.25, 0, 0);
+  if (params.get("heading")) rig.heading.rotation.y = T.MathUtils.degToRad(Number(params.get("heading")));
   scene.add(rig.root);
-  return { id, rig };
+  return { id, rig, model: undefined as CrewModel | undefined };
+});
+// the crew's models and standees (web/public/models), in place of the procedural chibi
+void loadCrewModels(ids).then(models => {
+  for (const entry of rigs) {
+    const model = models.get(entry.id);
+    if (!model) continue;
+    scene.remove(entry.rig.root);
+    model.root.position.copy(entry.rig.root.position);
+    scene.add(model.root);
+    entry.model = model;
+  }
 });
 const width = Math.max(3, ids.length * 1.25);
 const camera = new T.PerspectiveCamera(built ? 43 : 30, 2, .1, 140);
@@ -80,12 +94,17 @@ function frame(t: number) {
   last = t;
   clock += dt;
   built?.update(clock);
-  for (const { id, rig } of rigs) {
+  for (const { id, rig, model } of rigs) {
     if (params.get("turn")) rig.heading.rotation.y = clock * .6;
     const activity = built?.activities?.[id];
     const doing = action ?? activity?.action;
     poseRig(rig, id, clock, 0, 0, doing, action ? (clock % 2) / 2 : doing ? .47 : 0);
     if (activity?.sit) sit(rig, clock);
+    if (model) {
+      model.heading.rotation.y = rig.heading.rotation.y;
+      model.face?.(camera);
+      model.animate(dt, 0, doing, !!activity?.sit);
+    }
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

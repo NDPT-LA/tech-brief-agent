@@ -135,6 +135,7 @@ function toonify(object: T.Object3D) {
     };
     node.material = Array.isArray(node.material) ? node.material.map(convert) : convert(node.material);
     node.frustumCulled = false; // skinned bounds lag behind the animation
+    if (!node.geometry.getAttribute("normal")) node.geometry.computeVertexNormals(); // unlit (black) without them
   });
 }
 

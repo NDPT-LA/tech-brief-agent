@@ -1,7 +1,8 @@
 name: crew models
 
-# Free 3D crew models, a little every day: Hugging Face's free GPU quota covers about one or two members a
-# day. Concept art first (FLUX.1-schnell), then a model per member (TRELLIS.2). See scripts/crew_free.py.
+# The crew's concept art, a little every day: Hugging Face's free GPU quota covers a few images a day. Each new
+# concept (FLUX.1-schnell) goes on the site as a paper standee; its 3D model is made locally with
+# scripts/crew_triposr.py (TripoSR on the CPU) and committed after a look. See docs/crew-models.md.
 
 on:
   schedule:
@@ -30,7 +31,7 @@ jobs:
         with:
           path: ~/.rembg
           key: rembg-isnet-general-use
-      - name: Next models that fit today's free quota
+      - name: Missing concepts that fit today's free quota
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
