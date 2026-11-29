@@ -24,6 +24,7 @@ from harness import Agent, AgentConfig, ToolRegistry
 from harness.config import build_provider
 from harness.mcp_client import MCPManager, MCPServerConfig
 
+from heist import failover
 from heist.brief import Brief, BriefStats
 from heist.crew import CREW, CrewMember, system_prompt, task
 from heist.sources import load_targets
@@ -50,7 +51,9 @@ class Settings:
     data_dir: str = "data"
     runs_dir: str = "runs"
     site_data_dir: str = "web/public/data"
-    roles: dict[str, str] = field(default_factory=lambda: {"scout": "fast", "fence": "fast", "fixer": "editor"})
+    # role -> provider id, or a chain of ids tried in order when one runs out of quota
+    roles: dict[str, str | list[str]] = field(
+        default_factory=lambda: {"scout": "fast", "fence": "fast", "fixer": "editor"})
     providers: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @classmethod
@@ -58,7 +61,8 @@ class Settings:
         raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
         s = cls(**raw.get("run", {}), providers=raw.get("providers", {}))
         s.roles.update(raw.get("roles", {}))
-        missing = {p for p in s.roles.values() if p not in s.providers}
+        missing = {p for chain in s.roles.values() for p in ([chain] if isinstance(chain, str) else chain)
+                   if p not in s.providers}
         if missing:
             raise ValueError(f"heist.toml: roles use undefined provider(s) {sorted(missing)}")
         return s
@@ -87,7 +91,19 @@ ProviderFactory = Callable[[CrewMember], Any]
 
 
 def settings_provider(s: Settings) -> ProviderFactory:
-    return lambda m: build_provider(s.roles[m.role], s.providers[s.roles[m.role]])
+    def make(m: CrewMember) -> Any:
+        chain = s.roles[m.role]
+        ids = [chain] if isinstance(chain, str) else list(chain)
+        providers = [build_provider(pid, s.providers[pid]) for pid in ids]
+        if len(providers) == 1:
+            return providers[0]
+
+        def switched(old: str, new: str, why: str) -> None:
+            log(m.id, f"{old} is out ({why}); switching to {new}")
+
+        return failover.Failover(providers, on_switch=switched)
+
+    return make
 
 
 def run_member(member: CrewMember, s: Settings, run_dir: Path, day: str, ignore_seen: bool,
@@ -182,6 +198,7 @@ def export(day: str, s: Settings, store: Store, brief: Brief) -> Path:
 def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
               make_provider: ProviderFactory | None = None) -> Brief:
     make_provider = make_provider or settings_provider(s)
+    failover.SPENT.clear()  # quotas are judged afresh each run
     day = day or datetime.now(UTC).date().isoformat()
     run_dir = Path(s.runs_dir) / day
     if run_dir.exists():

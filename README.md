@@ -64,7 +64,7 @@ cd web && npm install && npm run dev
 
 Models and limits are set in [`heist.toml`](heist.toml). Providers use harness's format, so any Anthropic model works, as does any OpenAI-compatible endpoint (Ollama, Gemini, OpenRouter, …). Sources are listed in [`targets.toml`](targets.toml).
 
-By default the crew runs on **Gemini's free tier**: the scouts use `gemini-3.5-flash` and the fence and fixer use `gemini-3.8-flash`. The free tier allows about 20 requests per day per model, so the prompts make each member batch its tool calls (all `case_target` calls in one turn, all `stash_loot` calls in the next), and the fence and fixer get their loot inline in the task. A run takes about 20 requests, so one run a day fits. To use Claude instead, point `[roles]` at the `fast` / `editor` providers, set `parallel = 4` and add `ANTHROPIC_API_KEY`.
+By default the crew runs on **Gemini's free tier**: the scouts use `gemini-3.5-flash` and the fence and fixer use `gemini-3.8-flash`. The free tier allows about 20 requests per day per model, so the prompts make each member batch its tool calls (all `case_target` calls in one turn, all `stash_loot` calls in the next), and the fence and fixer get their loot inline in the task. A run takes about 20 requests, so one run a day fits. Each role has a **failover chain** in `[roles]`: when a model's daily quota runs out (429) or the model is not served (403/404), the next model in the chain takes over for the rest of the run, for every crew member ([`failover.py`](src/heist/failover.py)). Add more free models to the chains for more headroom. To use Claude instead, point `[roles]` at the `fast` / `editor` providers, set `parallel = 4` and add `ANTHROPIC_API_KEY`.
 
 ## Deploy (GitHub Actions)
 
@@ -81,6 +81,7 @@ src/heist/
   mcp_server.py    HeistTools (logic) + heist-mcp server (role-filtered tools)
   crew.py          crew, roles, system prompts
   orchestrator.py  phases, harness agents, export to the site
+  failover.py      switch models when one runs out of quota
   brief.py         brief schema (pydantic), shared with the site
   cli.py           heist run | targets | case
 web/               Vite + TypeScript site: train scene (canvas), station board

@@ -14,14 +14,18 @@ data_dir = "data"            # seen.json (committed: the crew's memory)
 runs_dir = "runs"            # per-run SQLite + summary (git-ignored)
 site_data_dir = "web/public/data"
 
-# Which provider each role uses.
-# Default: Gemini's free tier. It allows only ~20 requests per day per model, so the
-# scouts (~3 requests each) use one model and the fence + fixer (~5 together) another.
-# One run a day fits; several reruns on the same day can run out of quota.
+# Which provider each role uses: one id, or a chain tried in order. When a model
+# runs out of its daily quota (429) or is not served (403/404), the next one in the
+# chain takes over for the rest of the run, for every crew member.
+#
+# Default: Gemini's free tier, ~20 requests per day per model. The scouts (~3 requests
+# each) start on one model and the fence + fixer (~5 together) on another, each
+# falling back to the other. Add more free models to the chains to get more headroom
+# (AI Studio → Rate Limit lists the models and quotas of your key).
 [roles]
-scout = "gemini-scout"
-fence = "gemini-editor"
-fixer = "gemini-editor"
+scout = ["gemini-scout", "gemini-editor"]
+fence = ["gemini-editor", "gemini-scout"]
+fixer = ["gemini-editor", "gemini-scout"]
 
 # Providers use harness's format (see NDPT-LA/harness, harness.example.toml).
 #
@@ -33,6 +37,7 @@ model = "gemini-3.5-flash"
 # Gemini streams parallel tool calls with one shared `index`, which harness's
 # stream reader merges into one broken call. Non-streamed replies list them apart.
 stream = false
+max_retries = 2               # a spent daily quota should fail over fast, not back off
 reasoning_effort = "low"
 max_tokens = 8192
 clearance = "restricted"
@@ -43,6 +48,7 @@ price_output = 0
 preset = "gemini"
 model = "gemini-3.8-flash"
 stream = false
+max_retries = 2
 reasoning_effort = "medium"
 max_tokens = 16384
 clearance = "restricted"
