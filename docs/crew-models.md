@@ -20,7 +20,8 @@ design: a downloaded image or model has an owner.
 uv run --with gradio_client --with truststore --with pillow python scripts/crew_free.py concept noir
 uv run --with pillow --with "rembg[cpu]" python scripts/crew_free.py sprite noir
 ~/TripoSR/.venv/bin/python scripts/crew_triposr.py --triposr ~/TripoSR noir   # setup: see the script's docstring
-npm --prefix web run dev   # then look at it: /gallery.html?only=noir (&heading=180 for the back, &turn=1 to spin)
+npm --prefix web run dev   # then look at it: /gallery.html?only=noir (&heading=180 for the back, &turn=1 to spin,
+                           # &bones=1 for its puppet skeleton, &pace=.3 to walk it, &action=approve to cheer)
 ```
 
 - The free GPU quota covers a few images a day; when it runs out (`ZeroGPU runs limit`), try again the next
@@ -33,8 +34,13 @@ npm --prefix web run dev   # then look at it: /gallery.html?only=noir (&heading=
 - Prompts live in `scripts/crew_models.toml` (shared style + one brief per member). Don't let brand logos
   into the art: name the object "unbranded" in the brief and regenerate with another `--seed` if one slips in.
 - `web/public/models/manifest.json` lists what exists per member: `sprite` (standee), `file` (GLB) and its
-  `source` (`triposr` / `trellis`). A member with a model is drawn in 3D (as a figurine: toy-like hops and
-  tilts, no rig needed); with only a sprite, as a paper standee; with neither, as the procedural chibi.
+  `source` (`triposr` / `trellis`). A member with a model is drawn in 3D; with only a sprite, as a paper
+  standee; with neither, as the procedural chibi.
+- A model without a skeleton (a figurine) gets a puppet's skeleton on the site (`web/src/stage/puppet.ts`),
+  read from its shape: hips from the gap between the legs, an arm wherever a hand hangs apart from the body,
+  the neck under the head. Its legs step, its arms swing (gently: an image-to-3D arm is fused to its side), its
+  head nods, and the whole toy still hops and spins. A hand holding something in front keeps its arm still;
+  legs hidden by a cape or a long coat keep the old hop. `"puppet": false` in the manifest turns it off.
 
 ## Your own models
 

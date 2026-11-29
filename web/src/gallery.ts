@@ -1,10 +1,11 @@
 // Dev-only lineup of the crew for character design: /gallery.html (?turn=1 spins them, ?only=kitsu,vega,
-// ?heading=180 shows their backs)
+// ?heading=180 shows their backs, ?pace=.3 walks them, ?bones=1 paints the puppet skeleton's parts)
 import * as T from "three";
 import { CREW_IDS } from "./crew";
 import { buildChibi, poseRig, sit } from "./stage/chibi";
 import { HEISTS, HIDEOUT } from "./stage/places";
 import { loadCrewModels, type CrewModel } from "./stage/models";
+import { paintBones } from "./stage/puppet";
 import type { Action } from "./types";
 
 const params = new URL(location.href).searchParams;
@@ -60,6 +61,7 @@ void loadCrewModels(ids).then(models => {
     if (!model) continue;
     scene.remove(entry.rig.root);
     model.root.position.copy(entry.rig.root.position);
+    if (params.get("bones")) paintBones(model.root);
     scene.add(model.root);
     entry.model = model;
   }
@@ -103,7 +105,7 @@ function frame(t: number) {
     if (model) {
       model.heading.rotation.y = rig.heading.rotation.y;
       model.face?.(camera);
-      model.animate(dt, 0, doing, !!activity?.sit);
+      model.animate(dt, Number(params.get("pace") ?? 0), doing, !!activity?.sit);
     }
   }
   renderer.render(scene, camera);
