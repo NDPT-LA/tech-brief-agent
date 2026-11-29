@@ -593,8 +593,17 @@
   "name": "VEGA",
   "role": "fixer",
   "title": "fixer",
-  "beat": "turning the cleared loot into the daily brief",
+  "beat": "turning the cleared loot into the daily brief, and sending scouts after what the top stories lack",
   "color": "#ff3b4f",
+  "targets": []
+ },
+ {
+  "id": "noir",
+  "name": "NOIR",
+  "role": "auditor",
+  "title": "inspector",
+  "beat": "checking the fixer's draft against the sources before it goes on the board",
+  "color": "#f5e6c8",
   "targets": []
  }
 ]

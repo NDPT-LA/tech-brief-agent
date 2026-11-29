@@ -165,8 +165,54 @@ def test_clear_limit_and_brief_limits(store):
     with pytest.raises(HeistError, match="at most 1"):
         fixer.publish_brief("T", ["a"], [{**entry, "loot_id": ids[0]}, {**entry, "loot_id": ids[1]}])
     fixer.publish_brief("T", ["a"], [{**entry, "loot_id": ids[0]}])
-    with pytest.raises(HeistError, match="already published"):
+    with pytest.raises(HeistError, match="still with the auditor"):  # no new version before the audit
         fixer.publish_brief("T2", ["a"], [{**entry, "loot_id": ids[1]}])
+
+
+def test_draft_versions_and_audit_rules(store):
+    k = tools(store, "kitsu")
+    k.case_target("lab")
+    stash(k, A)
+    stash(k, B)
+    fence = tools(store, "moth")
+    fence.clear_loot(A)
+    fence.clear_loot(B)
+    entry = {"headline": "H", "summary": "S", "why_it_matters": "W", "topic": "LLM"}
+    fixer, noir = tools(store, "vega", max_drafts=2), tools(store, "noir")
+    with pytest.raises(HeistError, match="no draft"):
+        noir.approve_draft()
+    fixer.publish_brief("T", ["a"], [{**entry, "loot_id": A}])
+    with pytest.raises(HeistError, match="not in draft v1"):
+        noir.flag_entry(B, "not even in the draft")
+    noir.flag_entry(A, "the number is wrong", "say 2M, not 20M")
+    with pytest.raises(HeistError, match="has findings"):
+        noir.approve_draft()
+    fixer.publish_brief("T", ["a"], [{**entry, "loot_id": A}, {**entry, "loot_id": B}])  # v2 answers the finding
+    noir.approve_draft("holds up")
+    with pytest.raises(HeistError, match="already approved"):
+        noir.flag_entry(A, "late")
+    with pytest.raises(HeistError, match="2 versions is the limit"):
+        fixer.publish_brief("T", ["a"], [{**entry, "loot_id": A}])
+    # the database refuses drafts and audits from the wrong actor, and rewrites
+    with pytest.raises(AccessDenied):
+        store.as_actor("moth", "fence").add_draft("forged", [A])
+    with pytest.raises(AccessDenied):
+        store.as_actor("vega", "fixer").add_audit(2, "approve")
+    with pytest.raises(AccessDenied):
+        store.as_actor("noir", "auditor").db.execute("DELETE FROM audits")
+
+
+def test_search_follow_up_is_limited_and_lands_as_own_loot(store):
+    found = [Candidate("https://arxiv.org/abs/2611.1", "Paper", None, "abstract")]
+    k = HeistTools("kitsu", store, TARGETS, limits=Limits(max_searches=1), fetch=lambda t: [],
+                   search=lambda source, q: list(found))
+    assert "Paper" in k.search("arxiv", "the paper behind M-9")
+    item = store.get(loot_id("https://arxiv.org/abs/2611.1"))
+    assert item["crew"] == "kitsu" and item["target"] == "search-arxiv" and item["status"] == "cased"
+    with pytest.raises(HeistError, match="search limit"):
+        k.search("hn", "reaction")
+    with pytest.raises(HeistError, match="source must be"):
+        HeistTools("doc", store, TARGETS, fetch=lambda t: []).search("reddit", "x")
 
 
 # -- layer: crew tokens ---------------------------------------------------------------------

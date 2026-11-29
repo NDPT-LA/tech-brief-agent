@@ -18,7 +18,23 @@ from collections.abc import Callable
 from typing import Any
 
 SPENT: set[str] = set()  # provider ids out of quota (or unavailable) for this run
+RPM: dict[str, float] = {}  # provider id -> requests per minute to stay under (set from heist.toml `rpm`)
+_last: dict[str, float] = {}  # provider id -> time of its last request
 _lock = threading.Lock()
+
+
+def throttle(provider_id: str, sleep: Callable[[float], None] = time.sleep) -> None:
+    """Space requests to one provider (across all crew members) to stay under its per-minute limit."""
+    rpm = RPM.get(provider_id)
+    if not rpm:
+        return
+    gap = 60.0 / rpm
+    with _lock:
+        now = time.monotonic()
+        start = max(now, _last.get(provider_id, 0.0) + gap)
+        _last[provider_id] = start
+    if start > now:
+        sleep(start - now)
 
 
 class AllSpent(RuntimeError):
@@ -33,13 +49,17 @@ def _status(exc: BaseException) -> int | None:
 def classify(exc: BaseException) -> str:
     """'minute' (wait and retry), 'spent' (switch provider) or 'other' (re-raise)."""
     status = _status(exc)
-    text = str(exc).lower()
+    text = str(exc).lower().replace("_", " ")
+    squashed = text.replace(" ", "")
     if status == 429 or type(exc).__name__ == "RateLimitError":
-        if "perminute" in text.replace(" ", "").replace("_", "") and "perday" not in text.replace(" ", ""):
-            return "minute"
-        return "spent"
-    if status in (403, 404) or type(exc).__name__ in ("NotFoundError", "PermissionDeniedError"):
-        return "spent"  # model renamed, retired or not on this tier
+        daily = any(k in squashed for k in ("perday", "tokensperday", "requestsperday", "(rpd)", "(tpd)", "daily"))
+        minute = any(k in squashed for k in ("perminute", "(rpm)", "(tpm)", "persecond", "(rps)"))
+        return "minute" if minute and not daily else "spent"
+    if status in (401, 402, 403, 404, 413) or type(exc).__name__ in (
+            "NotFoundError", "PermissionDeniedError", "AuthenticationError"):
+        return "spent"  # bad key, no credit, model renamed or not on this tier, request above its token limit
+    if type(exc).__name__ in ("APIConnectionError", "ConnectError", "ConnectTimeout"):
+        return "spent"  # nothing listening (e.g. a local server that is not running)
     return "other"
 
 
@@ -80,6 +100,7 @@ class Failover:
         waits = 0
         while True:
             p = self.current
+            throttle(p.id, self._sleep)
             try:
                 return p.complete(system, tools, transcript, on_delta)
             except Exception as exc:

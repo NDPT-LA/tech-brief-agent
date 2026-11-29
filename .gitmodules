@@ -1,0 +1,3 @@
+[submodule "vendor/build-mcp"]
+	path = vendor/build-mcp
+	url = https://github.com/NDPT-LA/build-mcp

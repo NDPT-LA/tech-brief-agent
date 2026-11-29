@@ -57,6 +57,24 @@ CREATE TABLE IF NOT EXISTS events (
     data TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS seeded (target TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS drafts (
+    version INTEGER PRIMARY KEY,
+    t REAL NOT NULL,
+    crew TEXT NOT NULL,
+    title TEXT NOT NULL,
+    items TEXT NOT NULL,          -- JSON list of loot ids
+    cleared_seen INTEGER NOT NULL -- cleared loot when it was written (new loot triggers a revision)
+);
+CREATE TABLE IF NOT EXISTS audits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    t REAL NOT NULL,
+    crew TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    verdict TEXT NOT NULL CHECK (verdict IN ('flag', 'approve')),
+    loot_id TEXT,
+    problem TEXT,
+    suggestion TEXT
+);
 
 -- Guards. heist_actor() and heist_role() are defined per connection (Store);
 -- a connection without them cannot write at all.
@@ -81,8 +99,28 @@ CREATE TRIGGER IF NOT EXISTS seeded_guard BEFORE INSERT ON seeded
 WHEN heist_role() != 'scout'
 BEGIN SELECT RAISE(ABORT, 'access denied: only scouts seed targets'); END;
 
+CREATE TRIGGER IF NOT EXISTS drafts_insert_guard BEFORE INSERT ON drafts
+WHEN NOT (heist_role() = 'fixer' AND NEW.crew = heist_actor())
+BEGIN SELECT RAISE(ABORT, 'access denied: only the fixer writes drafts'); END;
+
+CREATE TRIGGER IF NOT EXISTS drafts_change_guard BEFORE UPDATE ON drafts
+BEGIN SELECT RAISE(ABORT, 'access denied: drafts are never rewritten; publish a new version'); END;
+
+CREATE TRIGGER IF NOT EXISTS drafts_delete_guard BEFORE DELETE ON drafts
+BEGIN SELECT RAISE(ABORT, 'access denied: drafts are never deleted'); END;
+
+CREATE TRIGGER IF NOT EXISTS audits_insert_guard BEFORE INSERT ON audits
+WHEN NOT (heist_role() = 'auditor' AND NEW.crew = heist_actor())
+BEGIN SELECT RAISE(ABORT, 'access denied: only the auditor writes audits'); END;
+
+CREATE TRIGGER IF NOT EXISTS audits_change_guard BEFORE UPDATE ON audits
+BEGIN SELECT RAISE(ABORT, 'access denied: audits are append-only'); END;
+
+CREATE TRIGGER IF NOT EXISTS audits_delete_guard BEFORE DELETE ON audits
+BEGIN SELECT RAISE(ABORT, 'access denied: audits are append-only'); END;
+
 CREATE TRIGGER IF NOT EXISTS events_insert_guard BEFORE INSERT ON events
-WHEN NOT ((heist_role() = 'orchestrator' AND NEW.action IN ('enter', 'exit'))
+WHEN NOT ((heist_role() = 'orchestrator' AND NEW.action IN ('enter', 'exit', 'message', 'publish'))
           OR (heist_role() != 'orchestrator' AND NEW.crew = heist_actor()))
 BEGIN SELECT RAISE(ABORT, 'access denied: a crew member writes only its own events'); END;
 
@@ -93,7 +131,7 @@ CREATE TRIGGER IF NOT EXISTS events_delete_guard BEFORE DELETE ON events
 BEGIN SELECT RAISE(ABORT, 'access denied: the event log is append-only'); END;
 """
 
-ROLES = ("scout", "fence", "fixer", "orchestrator")
+ROLES = ("scout", "fence", "fixer", "auditor", "orchestrator")
 
 
 class AccessDenied(Exception):
@@ -209,12 +247,13 @@ class Store:
             return True
         return self.db.execute("SELECT 1 FROM seeded WHERE target=?", (target,)).fetchone() is not None
 
-    def case(self, crew: str, target: str, candidates: list[Candidate], *, seed: bool = False) -> list[dict]:
-        """Record candidates the crew has not seen before; return the new ones."""
+    def case(self, crew: str, target: str, candidates: list[Candidate], *, seed: bool = False,
+             ignore_seen: bool = False) -> list[dict]:
+        """Record candidates the crew has not seen before (this run, or earlier runs unless ignore_seen)."""
         new = []
         now = time.time()
         for c in candidates:
-            if c.url in self.seen:
+            if c.url in self.seen and not ignore_seen:
                 continue
             lid = loot_id(c.url)
             cur = self.db.execute(
@@ -253,6 +292,32 @@ class Store:
         cols = ", ".join(f"{k}=?" for k in fields)
         self.db.execute(f"UPDATE loot SET {cols} WHERE id=?", (*fields.values(), lid))
         return self.get(lid)
+
+    # -- drafts and audits ---------------------------------------------------------------
+    def add_draft(self, title: str, items: list[str]) -> int:
+        with self._lock:
+            version = self.draft_count() + 1
+            self.db.execute("INSERT INTO drafts (version, t, crew, title, items, cleared_seen) "
+                            "VALUES (?, ?, ?, ?, ?, ?)",
+                            (version, time.time(), self.actor, title, json.dumps(items), len(self.list("cleared"))))
+        return version
+
+    def draft_count(self) -> int:
+        row = self.db.execute("SELECT COUNT(*) AS n FROM drafts").fetchone()
+        return int(row["n"]) if row else 0
+
+    def latest_draft(self) -> dict[str, Any] | None:
+        row = self.db.execute("SELECT * FROM drafts ORDER BY version DESC LIMIT 1").fetchone()
+        return {**dict(row), "items": json.loads(row["items"])} if row else None
+
+    def add_audit(self, version: int, verdict: str, loot_id: str | None = None, problem: str = "",
+                  suggestion: str = "") -> None:
+        self.db.execute("INSERT INTO audits (t, crew, version, verdict, loot_id, problem, suggestion) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (time.time(), self.actor, version, verdict, loot_id, problem, suggestion))
+
+    def audits(self, version: int) -> list[dict[str, Any]]:
+        return [dict(r) for r in self.db.execute("SELECT * FROM audits WHERE version=? ORDER BY id", (version,))]
 
     # -- end of run --------------------------------------------------------------------
     def remember(self, day: str, unfinished: Iterable[str] = ()) -> None:

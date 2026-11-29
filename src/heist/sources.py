@@ -313,3 +313,45 @@ def read_article(url: str, limit: int = 4000) -> dict[str, Any]:
     if "html" not in r.headers.get("content-type", "html"):
         return {"title": "", "description": "", "published": None, "text": clean_text(r.text, limit)}
     return parse_article(r.text, limit)
+
+
+# -- search (follow-ups) --------------------------------------------------------------
+# Scouts sent on a follow-up search these. Results become loot under a virtual
+# target, checked by the fence like anything else.
+
+SEARCH_TARGETS: dict[str, Target] = {
+    "arxiv": Target("search-arxiv", "arXiv search", "*", "arxiv", ["arxiv.org"]),
+    "hf_papers": Target("search-hf", "HF Papers search", "*", "hf_papers", ["huggingface.co", "arxiv.org"]),
+    "hn": Target("search-hn", "Hacker News search", "*", "hn", ["*"], tier="community"),
+    "github": Target("search-github", "GitHub search", "*", "github_releases", ["github.com"]),
+}
+
+
+def search(source: str, query: str, limit: int = 10) -> list[Candidate]:
+    """Search one source for a follow-up (network). No date window: older context is fine."""
+    q = query.strip()
+    if source == "arxiv":
+        terms = " AND ".join(f'all:"{w}"' if " " in w else f"all:{w}" for w in [q])
+        url = ("https://export.arxiv.org/api/query?search_query=" + quote(terms)
+               + f"&sortBy=relevance&max_results={limit}")
+        return parse_arxiv(_get(url).content)[:limit]
+    if source == "hf_papers":
+        data = _get(f"https://huggingface.co/api/papers/search?q={quote(q)}&limit={limit}").json()
+        return parse_hf_papers(data)[:limit]
+    if source == "hn":
+        data = _get(f"https://hn.algolia.com/api/v1/search?tags=story&hitsPerPage={limit}&query={quote(q)}").json()
+        return parse_hn(data.get("hits", []))[:limit]
+    if source == "github":
+        headers = {"Accept": "application/vnd.github+json"}
+        token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        data = _get(f"https://api.github.com/search/repositories?q={quote(q)}&sort=stars&per_page={limit}",
+                    headers).json()
+        return [Candidate(r["html_url"], clean_text(f"{r['full_name']}: {r.get('description') or ''}", 200),
+                          _iso(r.get("pushed_at")),
+                          f"{r.get('stargazers_count', 0)} stars, language {r.get('language') or '?'}, "
+                          f"updated {str(r.get('pushed_at') or '?')[:10]}. " + clean_text(r.get("description"), 300),
+                          {"stars": r.get("stargazers_count", 0)})
+                for r in data.get("items", [])][:limit]
+    raise ValueError(f"unknown search source {source!r}; use one of {sorted(SEARCH_TARGETS)}")

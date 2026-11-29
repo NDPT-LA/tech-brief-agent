@@ -10,10 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true # vendor/build-mcp: the crew's message channels
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
       - run: uv sync --locked
+      - run: uv sync --locked --project vendor/build-mcp
       - run: uv run ruff check src tests
       - run: uv run pytest -q
 

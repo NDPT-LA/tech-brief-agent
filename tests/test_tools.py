@@ -94,13 +94,13 @@ def test_stash_clear_publish_flow(store):
     with pytest.raises(HeistError, match="invalid entries"):
         fixer.publish_brief("T", ["a"], [{**entry, "topic": "Gossip"}])
     fixer.publish_brief("Đêm đầu tiên", ["a", "b"], [entry], "Xong việc.")
-    brief = json.loads((store.run_dir / "brief.json").read_text())
+    brief = json.loads((store.run_dir / "drafts" / "v1.json").read_text())
     [item] = brief["items"]
     assert item["url"] == "https://lab.example/a"  # from the loot, not from the model
     assert item["source"] == "Lab" and item["crew"] == "kitsu" and item["score"] == 4
     assert item["tier"] == "official"
     actions = [e["action"] for e in store.events()]
-    assert actions == ["approach", "case", "grab", "clear", "publish"]
+    assert actions == ["approach", "case", "grab", "clear", "draft"]
 
 
 def test_publish_refuses_uncleared_loot(store):

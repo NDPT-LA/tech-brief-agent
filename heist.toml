@@ -1,58 +1,71 @@
-# heist.toml — how the job runs and which models do what.
+# heist.toml — how the night runs and which models do what.
 
 [run]
 language = "vi"              # language of the brief: vi | en
-since_hours = 72             # dated items newer than this count as new (seen.json stops repeats);
-                             # 72 h so a Monday run still sees Friday's posts
+since_hours = 72             # dated items newer than this count as new (seen.json stops repeats)
 max_items = 12               # stories in the brief
 max_stash_per_scout = 8
-max_reads_per_scout = 3      # read_article calls per scout
-max_turns = 8                # per member; the prompts aim for ~3 batched turns
-parallel = 1                 # members of a phase running at once: 1 keeps free tiers under their per-minute limit
+max_reads_per_scout = 3      # read_article calls per member
+max_searches = 3             # follow-up searches per scout
+max_dispatch = 3             # follow-up requests the fixer sends scouts
+max_drafts = 3               # draft versions of the brief (each one audited)
+max_rounds = 3               # message rounds after the scouts' first pass
+max_turns = 8                # per activation; the prompts aim for ~3 batched turns
+parallel = 4                 # members of a phase running at once; `rpm` below paces each provider
+spread = true                # scouts start on different providers (their chain is rotated per scout)
+messaging = true             # crew inboxes over build-mcp (vendor/build-mcp)
+build_mcp_dir = "vendor/build-mcp"
 targets = "targets.toml"
 data_dir = "data"            # seen.json (committed: the crew's memory)
-runs_dir = "runs"            # per-run SQLite + summary (git-ignored)
+runs_dir = "runs"            # per-run SQLite, drafts, inboxes, summary (git-ignored)
 site_data_dir = "web/public/data"
 
-# Which provider each role uses: one id, or a chain tried in order. When a model
-# runs out of its daily quota (429) or is not served (403/404), the next one in the
-# chain takes over for the rest of the run, for every crew member.
-#
-# Default: Gemini's free tier, ~20 requests per day per model. The scouts (~3 requests
-# each) start on one model and the fence + fixer (~5 together) on another, each
-# falling back to the other. Add more free models to the chains to get more headroom
-# (AI Studio → Rate Limit lists the models and quotas of your key).
+# Each role has a chain of providers. A provider whose API key is not set is skipped;
+# when one runs out of quota (429 per day), is not served (403/404) or cannot take the
+# request (413), the next one takes over for the rest of the night. Set any keys you have:
+#   GEMINI_API_KEY   aistudio.google.com/apikey        free, no card
+#   MISTRAL_API_KEY  console.mistral.ai (Free mode)    free, no card
+#   GROQ_API_KEY     console.groq.com                  free, no card
+#   ANTHROPIC_API_KEY                                  paid
+# The auditor starts on a different model family than the fixer: a second opinion.
 [roles]
-scout = ["gemini-scout", "gemini-editor"]
-fence = ["gemini-editor", "gemini-scout"]
-fixer = ["gemini-editor", "gemini-scout"]
+scout   = ["gemini-lite", "mistral-small", "gemini-35", "mistral-medium", "groq-120b", "fast"]
+fence   = ["mistral-medium", "gemini-38", "gemini-lite", "mistral-small", "editor"]
+fixer   = ["gemini-38", "mistral-medium", "gemini-35", "editor"]
+auditor = ["mistral-medium", "gemini-38", "gemini-lite", "editor"]
 
-# Token budget per crew member (input incl. cached + output). A member that spends it
-# is stopped before its next request; what it already stashed is kept. Sized to stop
-# a looping agent, not a normal night (a scout uses roughly 50-100k).
+# Pin a member to its own chain (overrides its role):
+# [members]
+# riot = ["mistral-small", "gemini-lite"]
+
+# Token budget per crew member for the whole night (input incl. cached + output).
+# A member that spends it is stopped before its next request; its work so far is kept.
 [budget]
-scout = 200000
-fence = 200000
-fixer = 150000
+scout = 250000
+fence = 250000
+fixer = 250000
+auditor = 200000
 
-# Providers use harness's format (see NDPT-LA/harness, harness.example.toml).
-#
-# clearance = "restricted": the crew only ever reads public web content, so a
-# stray email address or example key in a release note must not stop the run.
-[providers.gemini-scout]
-preset = "gemini"            # reads GEMINI_API_KEY (free key: https://aistudio.google.com/apikey)
+# Providers use harness's format (NDPT-LA/harness, harness.example.toml), plus `rpm`:
+# requests per minute this crew stays under, shared by every member using the provider.
+# clearance = "restricted": the crew only reads public web content.
+# stream = false: some providers stream parallel tool calls in ways harness's stream
+# reader merges (Gemini); a batch job does not need streaming anyway.
+
+# ── Gemini (free tier: ~20 requests/day per Flash model, more for Flash-Lite) ──
+[providers.gemini-35]
+preset = "gemini"
 model = "gemini-3.5-flash"
-# Gemini streams parallel tool calls with one shared `index`, which harness's
-# stream reader merges into one broken call. Non-streamed replies list them apart.
 stream = false
-max_retries = 2               # a spent daily quota should fail over fast, not back off
+max_retries = 2
 reasoning_effort = "low"
 max_tokens = 8192
 clearance = "restricted"
 price_input = 0
 price_output = 0
+rpm = 5
 
-[providers.gemini-editor]
+[providers.gemini-38]
 preset = "gemini"
 model = "gemini-3.8-flash"
 stream = false
@@ -62,16 +75,70 @@ max_tokens = 16384
 clearance = "restricted"
 price_input = 0
 price_output = 0
+rpm = 5
 
-# Claude: set the roles to these when ANTHROPIC_API_KEY is available
-# (and raise `parallel` to 4: paid tiers have room for the scouts at once).
+# Flash-Lite has the largest free quota. Check the exact model name on AI Studio →
+# Rate Limit: a wrong name answers 404 and the chain simply skips it.
+[providers.gemini-lite]
+preset = "gemini"
+model = "gemini-3.5-flash-lite"
+stream = false
+max_retries = 2
+max_tokens = 8192
+clearance = "restricted"
+price_input = 0
+price_output = 0
+rpm = 10
+
+# ── Mistral (Free mode: no card; limits shown on the console's Limits page) ──
+[providers.mistral-small]
+type = "openai"
+base_url = "https://api.mistral.ai/v1"
+api_key_env = "MISTRAL_API_KEY"
+model = "mistral-small-latest"
+stream = false
+max_retries = 2
+max_tokens = 8192
+clearance = "restricted"
+price_input = 0
+price_output = 0
+rpm = 20
+
+[providers.mistral-medium]
+type = "openai"
+base_url = "https://api.mistral.ai/v1"
+api_key_env = "MISTRAL_API_KEY"
+model = "mistral-medium-latest"
+stream = false
+max_retries = 2
+max_tokens = 16384
+clearance = "restricted"
+price_input = 0
+price_output = 0
+rpm = 20
+
+# ── Groq (free: ~1000 requests/day but ~8k tokens/minute: only small requests fit) ──
+[providers.groq-120b]
+preset = "groq"
+model = "openai/gpt-oss-120b"
+stream = false
+max_retries = 2
+reasoning_effort = "low"
+max_tokens = 8192
+clearance = "restricted"
+price_input = 0
+price_output = 0
+rpm = 25
+
+# ── Claude (paid; used once ANTHROPIC_API_KEY is set) ──
 [providers.fast]
-type = "anthropic"           # reads ANTHROPIC_API_KEY
+type = "anthropic"
 model = "claude-haiku-5-5"
 effort = "low"
 max_tokens = 16000
 clearance = "restricted"
 max_retries = 4
+rpm = 50
 
 [providers.editor]
 type = "anthropic"
@@ -80,6 +147,7 @@ effort = "medium"
 max_tokens = 32000
 clearance = "restricted"
 max_retries = 4
+rpm = 50
 
 # Fully local (needs a machine with enough memory; too slow on GitHub's CPU runners):
 # [providers.local]

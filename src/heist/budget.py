@@ -22,13 +22,14 @@ def tokens(usage: Any) -> int:
 
 
 class Budget:
-    def __init__(self, inner: Any, limit: int, *, who: str = "member"):
+    def __init__(self, inner: Any, limit: int, *, who: str = "member", used: int = 0):
+        """`used`: tokens the member already spent tonight (budgets hold across its activations)."""
         if limit <= 0:
             raise ValueError("budget must be positive")
         self.inner = inner
         self.limit = limit
         self.who = who
-        self.used = 0
+        self.used = used
 
     @property
     def id(self) -> str:

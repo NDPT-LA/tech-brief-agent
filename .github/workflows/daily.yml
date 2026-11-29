@@ -22,13 +22,19 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true # vendor/build-mcp: the crew's message channels
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
       - run: uv sync --locked
+      - run: uv sync --locked --project vendor/build-mcp
       - name: Run the job
         env:
+          # every key is optional: providers without one are skipped (heist.toml [roles])
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

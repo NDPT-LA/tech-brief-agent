@@ -1,12 +1,13 @@
-"""The whole job end to end, offline: a local HTTP server stands in for the
-official site, scripted fake models stand in for Claude, and the tools run in
-real heist-mcp processes over stdio through harness's MCP client."""
+"""The whole night end to end, offline: a local HTTP server stands in for the
+official site, scripted fake models stand in for the LLMs, and the tools run in
+real heist-mcp and build-mcp processes over stdio through harness's MCP client."""
 
 import http.server
 import json
 import threading
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
@@ -18,8 +19,16 @@ from heist.store import loot_id
 
 
 # -- a scripted stand-in for anthropic.Anthropic().beta.messages -----------------------
-def tool_use(i, name, args):
-    return NS(type="tool_use", id=f"t{i}", name=f"mcp__heist__{name}", input=args)
+def tool_use(i, name, args, server="heist"):
+    return NS(type="tool_use", id=f"t{i}", name=f"mcp__{server}__{name}", input=args)
+
+
+def post(i, sender, to, text):
+    return tool_use(i, "post_message", {"channel": f"inbox-{to}", "sender": sender, "text": text}, "comms")
+
+
+def read_inbox(i, me, after=0):
+    return tool_use(i, "read_messages", {"channel": f"inbox-{me}", "after": after}, "comms")
 
 
 def resp(stop, *content):
@@ -89,7 +98,12 @@ def site():
     srv.shutdown()
 
 
-def test_full_job(tmp_path, site):
+BUILD_MCP = Path(__file__).resolve().parents[1] / "vendor" / "build-mcp"
+needs_build_mcp = pytest.mark.skipif(not (BUILD_MCP / ".venv" / "bin" / "python").exists(),
+                                     reason="build-mcp not synced (uv sync --project vendor/build-mcp)")
+
+
+def settings(tmp_path, site, messaging):
     targets = tmp_path / "targets.toml"
     targets.write_text(f'''[[target]]
 id = "lab"
@@ -99,69 +113,122 @@ kind = "feed"
 url = "{site}/rss"
 domains = ["127.0.0.1"]
 ''')
-    s = Settings(targets=str(targets), data_dir=str(tmp_path / "data"), runs_dir=str(tmp_path / "runs"),
-                 site_data_dir=str(tmp_path / "site"), providers={"fast": {}, "editor": {}})
-    m9 = loot_id(f"{site}/news/m9")
-    customer = loot_id(f"{site}/news/customer")
-    entry = {"loot_id": m9, "headline": "Lab ra mắt M-9", "summary": "M-9 có context 2M token.",
-             "why_it_matters": "RAG dài hơn.", "topic": "LLM"}
-    scripts = {
-        "kitsu": [resp("tool_use", tool_use(1, "list_targets", {})),
-                  resp("tool_use", tool_use(2, "case_target", {"target_id": "lab"})),
-                  resp("tool_use", tool_use(3, "stash_loot", {
-                      "item_id": m9, "headline": "Lab ra mắt M-9", "summary": "Model mới, context 2M.",
-                      "topics": ["LLM"], "score": 5, "why": "lớn"})),
-                  done("cased 2, stashed 1")],
+    return Settings(targets=str(targets), data_dir=str(tmp_path / "data"), runs_dir=str(tmp_path / "runs"),
+                    site_data_dir=str(tmp_path / "site"), providers={"fast": {}, "editor": {}},
+                    messaging=messaging, build_mcp_dir=str(BUILD_MCP), parallel=4)
 
-        "moth": [resp("tool_use", tool_use(1, "verify_loot", {"item_id": m9})),
-                 # one turn, several calls: the batching the prompts ask for
-                 resp("tool_use", tool_use(2, "clear_loot", {"item_id": m9}),
-                      tool_use(3, "drop_loot", {"item_id": customer, "reason": "marketing"})),
-                 done("cleared 1")],
-        "vega": [resp("tool_use", tool_use(2, "publish_brief", {
-                     "title": "M-9 lên sàn", "tldr": ["Lab ra mắt M-9"], "entries": [entry],
-                     "fixer_note": "Hàng sạch."})),
-                 done("published")],
-    }
+
+def run_scripted(s, scripts):
     from heist.crew import CREW
 
-    for m in CREW:  # scouts without targets in this test just report back
-        scripts.setdefault(m.id, [done("no targets")])
+    for m in CREW:  # members without a script just report back
+        scripts.setdefault(m.id, [done("nothing to do")])
     clients = {k: FakeClient(*v) for k, v in scripts.items()}
 
     def make_provider(member):
         return AnthropicProvider(clients[member.id], AnthropicConfig(), clearance=Level.RESTRICTED)
 
     brief = run_heist(s, "2026-11-29", make_provider=make_provider)
-
-    # every scripted turn was used: no member stopped early or errored
+    # every scripted turn was used: no member stopped early, errored or was woken up for nothing
     assert {k: c.responses for k, c in clients.items()} == {k: [] for k in clients}
-    # each member saw only its own role's tools
-    tools_of = {k: sorted(t["name"].removeprefix("mcp__heist__") for t in c.requests[0]["tools"])
-                for k, c in clients.items()}
-    assert tools_of["kitsu"] == ["case_target", "list_targets", "read_article", "stash_loot"]
-    assert "publish_brief" not in tools_of["moth"] and tools_of["vega"] == ["list_loot", "publish_brief",
-                                                                            "read_article"]
+    return brief, clients
 
-    # the fence and the fixer get their loot inline, in the task: no listing turn
-    first_task = {k: str(c.requests[0]["messages"][0]) for k, c in clients.items()}
-    assert m9 in first_task["moth"] and m9 in first_task["vega"]
-    assert "lab: Lab (feed)" in first_task["kitsu"]
 
-    assert brief.title == "M-9 lên sàn"
-    assert [i.url for i in brief.items] == [f"{site}/news/m9"]
-    site_dir = tmp_path / "site"
-    assert json.loads((site_dir / "briefs" / "latest.json").read_text())["title"] == "M-9 lên sàn"
-    assert json.loads((site_dir / "index.json").read_text()) == [
-        {"date": "2026-11-29", "title": "M-9 lên sàn", "count": 1}]
-    actions = [(e["crew"], e["action"]) for e in json.loads((site_dir / "heists" / "2026-11-29.json").read_text())]
-    assert ("kitsu", "grab") in actions and ("moth", "clear") in actions and ("vega", "publish") in actions
-    # the fence may only drop stashed loot: dropping an item no scout stashed is refused, and nothing moves
-    assert ("moth", "drop") not in actions
-    assert "only stashed items can be dropped" in str(clients["moth"].requests[2]["messages"])
-    assert actions[-1] == ("vega", "exit")
-    crew = {m["id"]: m for m in json.loads((site_dir / "crew.json").read_text())}
-    assert crew["kitsu"]["targets"] == [{"id": "lab", "label": "Lab", "kind": "feed", "tier": "official"}]
-    assert crew["vega"]["role"] == "fixer" and crew["vega"]["color"].startswith("#")
+def entry(lid, summary):
+    return {"loot_id": lid, "headline": "Lab ra mắt M-9", "summary": summary, "why_it_matters": "RAG dài hơn.",
+            "topic": "LLM"}
+
+
+def scout_and_fence(site):
+    m9, customer = loot_id(f"{site}/news/m9"), loot_id(f"{site}/news/customer")
+    return m9, {
+        "kitsu": [resp("tool_use", tool_use(1, "case_target", {"target_id": "lab"})),
+                  resp("tool_use", tool_use(2, "stash_loot", {
+                      "item_id": m9, "headline": "Lab ra mắt M-9", "summary": "Model mới, context 2M.",
+                      "topics": ["LLM"], "score": 5, "why": "lớn"})),
+                  done("cased 2, stashed 1")],
+        "moth": [resp("tool_use", tool_use(1, "verify_loot", {"item_id": m9})),
+                 # one turn, several calls; dropping loot nobody stashed is refused
+                 resp("tool_use", tool_use(2, "clear_loot", {"item_id": m9}),
+                      tool_use(3, "drop_loot", {"item_id": customer, "reason": "marketing"})),
+                 done("cleared 1")],
+    }
+
+
+@needs_build_mcp
+def test_a_night_with_messages_follow_ups_and_an_audit(tmp_path, site):
+    s = settings(tmp_path, site, messaging=True)
+    m9, scripts = scout_and_fence(site)
+    scripts |= {
+        # round 1: first draft, and a follow-up request to DOC in the same turn
+        "vega": [resp("tool_use", tool_use(1, "publish_brief", {
+                     "title": "M-9 lên sàn", "tldr": ["Lab ra mắt M-9"], "entries": [entry(m9, "Context 20M.")],
+                     "fixer_note": "Hàng sạch."}),
+                     post(2, "vega", "doc", f"Find the paper behind M-9 [{m9}]")),
+                 done("draft v1, asked doc"),
+                 # round 2: a new version that answers the finding
+                 resp("tool_use", tool_use(3, "publish_brief", {
+                     "title": "M-9 lên sàn", "tldr": ["Lab ra mắt M-9"], "entries": [entry(m9, "Context 2M.")],
+                     "fixer_note": "Hàng sạch."})),
+                 done("draft v2")],
+        "noir": [resp("tool_use", tool_use(1, "flag_entry", {"loot_id": m9, "problem": "the source says 2M",
+                                                             "suggestion": "Context 2M."})),
+                 done("1 finding"),
+                 resp("tool_use", tool_use(2, "approve_draft", {"note": "holds up"})),
+                 done("approved")],
+        # pass 1 (no targets), then round 2: reads its inbox and answers VEGA
+        "doc": [done("no targets"),
+                resp("tool_use", read_inbox(1, "doc"), post(2, "doc", "vega", "No paper yet; only the blog post.")),
+                done("answered")],
+    }
+    brief, clients = run_scripted(s, scripts)
+
+    assert brief.title == "M-9 lên sàn" and [i.summary for i in brief.items] == ["Context 2M."]
+    assert brief.audit.status == "approved" and brief.audit.version == 2
+    assert (brief.stats.rounds, brief.stats.drafts, brief.stats.messages) == (2, 2, 2)
+
+    def tools_of(member, n=0):
+        return sorted(t["name"] for t in clients[member].requests[n]["tools"])
+
+    assert tools_of("noir") == ["mcp__comms__post_message", "mcp__comms__read_messages", "mcp__heist__approve_draft",
+                                "mcp__heist__flag_entry", "mcp__heist__read_article", "mcp__heist__read_draft"]
+    assert "mcp__heist__search" in tools_of("kitsu") and "mcp__heist__publish_brief" not in tools_of("kitsu")
+    # what each activation was told: the loot, the draft, the findings, where to read new mail
+    task_of = {k: [str(r["messages"][0]) for r in c.requests] for k, c in clients.items()}
+    assert m9 in task_of["moth"][0] and m9 in task_of["vega"][0]
+    assert "the source says 2M" in task_of["vega"][2] and "Context 20M." in task_of["vega"][2]
+    assert "inbox-doc" in task_of["doc"][1] and "after=0)" in task_of["doc"][1]
+    assert "Context 20M." in task_of["noir"][0]
+    # the conversation is in the replay
+    events = json.loads((tmp_path / "site" / "heists" / "2026-11-29.json").read_text())
+    msgs = [(e["crew"], e["to"]) for e in events if e["action"] == "message"]
+    assert msgs == [("vega", "doc"), ("doc", "vega")]
+    actions = [(e["crew"], e["action"]) for e in events]
+    for expected in [("kitsu", "grab"), ("moth", "clear"), ("vega", "draft"), ("noir", "flag"), ("noir", "approve"),
+                     ("vega", "publish")]:
+        assert expected in actions
+    assert ("moth", "drop") not in actions  # the illegal drop was refused
     seen = json.loads((tmp_path / "data" / "seen.json").read_text())["urls"]
     assert set(seen) == {f"{site}/news/m9", f"{site}/news/customer"}
+    crew = {m["id"]: m for m in json.loads((tmp_path / "site" / "crew.json").read_text())}
+    assert crew["noir"]["role"] == "auditor" and crew["kitsu"]["targets"][0]["id"] == "lab"
+
+
+def test_a_night_without_messaging_still_drafts_and_audits(tmp_path, site):
+    s = settings(tmp_path, site, messaging=False)
+    m9, scripts = scout_and_fence(site)
+    scripts |= {
+        "vega": [resp("tool_use", tool_use(1, "publish_brief", {
+                     "title": "M-9", "tldr": ["M-9"], "entries": [entry(m9, "Context 2M.")]})),
+                 done("draft v1")],
+        "noir": [resp("tool_use", tool_use(1, "flag_entry", {"loot_id": m9, "problem": "unsupported claim"})),
+                 done("1 finding"),
+                 ],
+        # VEGA is woken up for the finding but has no drafts left in this test: see max_drafts below
+    }
+    s.max_drafts = 1
+    brief, clients = run_scripted(s, scripts)
+    # the auditor's veto: the flagged entry stays off the board
+    assert brief.items == [] and brief.audit.status == "flagged" and brief.title == "Đêm yên ắng"
+    assert brief.audit.findings[0].problem == "unsupported claim"
+    assert not any("comms" in t["name"] for t in clients["kitsu"].requests[0]["tools"])

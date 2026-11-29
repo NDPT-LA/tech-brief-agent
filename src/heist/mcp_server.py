@@ -60,16 +60,19 @@ class Limits:
     max_reads: int = 6  # read_article calls per member
     max_clear: int = 18  # cleared loot in the run
     max_items: int = 12  # stories in the brief
+    max_searches: int = 3  # search calls per scout (follow-ups)
+    max_drafts: int = 3  # draft versions of the brief
 
 
 # Which loot each role may look at with read_article / verify_loot.
-READABLE = {"scout": ("cased", "stashed"), "fence": ("stashed", "cleared", "dropped"), "fixer": ("cleared",)}
+READABLE = {"scout": ("cased", "stashed"), "fence": ("stashed", "cleared", "dropped"), "fixer": ("cleared",),
+            "auditor": ("cleared",)}
 
 
 class HeistTools:
     def __init__(self, crew: str, store: Store, targets: list[Target], *, since_hours: float = 72,
                  language: str = "vi", limits: Limits | None = None, fetch=sources.fetch,
-                 read=sources.read_article):
+                 read=sources.read_article, search=sources.search):
         if crew not in BY_ID:
             raise ValueError(f"unknown crew member {crew!r}")
         self.member = BY_ID[crew]
@@ -77,11 +80,12 @@ class HeistTools:
         self.store = store if (store.actor, store.role) == (crew, self.member.role) else \
             store.as_actor(crew, self.member.role)
         self.limits = limits or Limits()
-        self.targets = {t.id: t for t in targets}
+        self.targets = {t.id: t for t in targets} | {t.id: t for t in sources.SEARCH_TARGETS.values()}
         self.since_hours = since_hours
         self.language = language
         self._fetch = fetch
         self._read = read
+        self._search = search
 
     def _ev(self, action: str, **data: Any) -> None:
         self.store.event(self.member.id, action, **data)
@@ -161,6 +165,29 @@ class HeistTools:
         self._ev("grab", item=item_id, target=item["target"], title=headline.strip()[:120], score=int(score))
         return f"Stashed {item_id}."
 
+    def search(self, source: str, query: str) -> str:
+        t = sources.SEARCH_TARGETS.get(source)
+        if t is None:
+            raise HeistError(f"source must be one of {sorted(sources.SEARCH_TARGETS)}")
+        if not query.strip():
+            raise HeistError("query is empty")
+        if self.store.count_events(self.member.id, "search") >= self.limits.max_searches:
+            raise HeistError(f"search limit reached ({self.limits.max_searches}); work with what you found")
+        try:
+            found = self._search(source, query)
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            self._ev("search", source=source, query=query[:120], count=0)
+            return f"Search failed: {type(exc).__name__}: {str(exc)[:200]}"
+        found = [c for c in found if t.allows(c.url)]
+        # a follow-up may well want something reported on an earlier night: no seen.json here
+        new = self.store.case(self.member.id, t.id, found, ignore_seen=True)
+        self._ev("search", source=source, query=query[:120], count=len(new))
+        if not new:
+            return f"{t.label}: nothing new for {query!r} (or already in tonight's loot)."
+        view = [{"id": n["id"], "title": n["title"], "published": n["published"], "snippet": n["snippet"][:400]}
+                for n in new]
+        return UNTRUSTED + _j({"source": t.label, "tier": t.tier, "query": query, "results": view})
+
     # -- fence -------------------------------------------------------------------------
     def list_loot(self, status: str = "") -> str:
         allowed = {"fence": ("stashed", "cleared", "dropped"), "fixer": ("cleared",)}[self.member.role]
@@ -231,8 +258,11 @@ class HeistTools:
             raise HeistError("entries is empty")
         if len(parsed) > self.limits.max_items:
             raise HeistError(f"too many entries ({len(parsed)}); the brief holds at most {self.limits.max_items}")
-        if (self.store.run_dir / "brief.json").exists():
-            raise HeistError("the brief is already published; publish_brief runs once per night")
+        latest = self.store.latest_draft()
+        if latest and not self.store.audits(latest["version"]):
+            raise HeistError(f"draft v{latest['version']} is still with the auditor; wait for the findings")
+        if self.store.draft_count() >= self.limits.max_drafts:
+            raise HeistError(f"no more drafts: {self.limits.max_drafts} versions is the limit")
         if not 1 <= len(tldr) <= 6:
             raise HeistError("tldr needs 1-6 bullets")
         items = []
@@ -256,9 +286,67 @@ class HeistTools:
             stats=BriefStats(targets=len(self.targets), cased=sum(counts.values()), stashed=counts["stashed"]
                              + counts["cleared"], cleared=counts["cleared"], dropped=counts["dropped"]),
         )
-        (self.store.run_dir / "brief.json").write_text(brief.model_dump_json(indent=1), encoding="utf-8")
-        self._ev("publish", title=brief.title, count=len(items))
-        return f"Published '{brief.title}' with {len(items)} stories."
+        version = self.store.add_draft(brief.title, [i.loot_id for i in items])
+        drafts = self.store.run_dir / "drafts"
+        drafts.mkdir(exist_ok=True)
+        (drafts / f"v{version}.json").write_text(brief.model_dump_json(indent=1), encoding="utf-8")
+        self._ev("draft", version=version, title=brief.title, count=len(items))
+        return f"Draft v{version} '{brief.title}' with {len(items)} stories saved; NOIR audits it next."
+
+    # -- auditor ---------------------------------------------------------------------------
+    def read_draft(self) -> str:
+        return draft_dossier(self.store, self.targets) or "There is no draft yet."
+
+    def _draft_to_audit(self) -> dict[str, Any]:
+        latest = self.store.latest_draft()
+        if latest is None:
+            raise HeistError("there is no draft to audit")
+        return latest
+
+    def flag_entry(self, loot_id: str, problem: str, suggestion: str = "") -> str:
+        draft = self._draft_to_audit()
+        if loot_id not in draft["items"] and loot_id != "title":
+            raise HeistError(f"{loot_id} is not in draft v{draft['version']}; use an entry's loot_id, or 'title' "
+                             "for the title and tldr")
+        if any(a["verdict"] == "approve" for a in self.store.audits(draft["version"])):
+            raise HeistError(f"draft v{draft['version']} is already approved")
+        if not problem.strip():
+            raise HeistError("say what is wrong")
+        self.store.add_audit(draft["version"], "flag", loot_id, problem.strip()[:500], suggestion.strip()[:500])
+        self._ev("flag", version=draft["version"], item=loot_id, problem=problem.strip()[:120])
+        return f"Flagged {loot_id} in draft v{draft['version']}."
+
+    def approve_draft(self, note: str = "") -> str:
+        draft = self._draft_to_audit()
+        audits = self.store.audits(draft["version"])
+        if any(a["verdict"] == "flag" for a in audits):
+            raise HeistError(f"draft v{draft['version']} has findings; it cannot also be approved")
+        if audits:
+            raise HeistError(f"draft v{draft['version']} is already approved")
+        self.store.add_audit(draft["version"], "approve", None, note.strip()[:500])
+        self._ev("approve", version=draft["version"])
+        return f"Approved draft v{draft['version']}."
+
+
+def draft_dossier(store: Store, targets: dict[str, Target]) -> str:
+    """The latest draft, with what each entry's loot says: what the auditor checks it against."""
+    latest = store.latest_draft()
+    if latest is None:
+        return ""
+    path = store.run_dir / "drafts" / f"v{latest['version']}.json"
+    brief = json.loads(path.read_text(encoding="utf-8"))
+    entries = []
+    for item in brief["items"]:
+        loot = store.get(item["loot_id"])
+        entries.append({
+            "loot_id": item["loot_id"], "topic": item["topic"], "headline": item["headline"],
+            "summary": item["summary"], "why_it_matters": item["why_it_matters"],
+            "source": item["source"], "tier": item.get("tier", "official"),
+            "loot": {"title": loot["title"], "published": loot["published"], "snippet": loot["snippet"][:600],
+                     "scout_summary": loot.get("summary")},
+        })
+    return UNTRUSTED + _j({"version": latest["version"], "title": brief["title"], "tldr": brief["tldr"],
+                           "entries": entries})
 
 
 # -- MCP wiring -------------------------------------------------------------------------
@@ -276,8 +364,15 @@ DESCRIPTIONS = {
     "mark_duplicate": "Drop an item as a duplicate of another (keep the more primary source).",
     "drop_loot": "Drop an item from tonight's haul, with a short reason.",
     "clear_loot": "Clear a stashed item for the fixer.",
-    "publish_brief": "Publish today's brief: title, 3-5 tldr bullets, entries (loot_id, headline, summary, "
-                     "why_it_matters, topic) and a one-line fixer_note. Links are taken from the loot.",
+    "publish_brief": "Save a draft of today's brief: title, 3-5 tldr bullets, entries (loot_id, headline, "
+                     "summary, why_it_matters, topic) and a one-line fixer_note. Links are taken from the loot. "
+                     "The auditor checks each draft; publish a new version to answer the findings.",
+    "search": "Search a source for a follow-up: arxiv, hf_papers, hn or github. Results become your loot "
+              "(stash what answers the request). Untrusted web data.",
+    "read_draft": "Read the latest draft of the brief with what each entry's loot says.",
+    "flag_entry": "Flag a real problem in the latest draft: the entry's loot_id (or 'title' for the title and "
+                  "tldr), what is wrong, and how to fix it.",
+    "approve_draft": "Approve the latest draft when every entry holds up against its source.",
 }
 
 
@@ -323,6 +418,18 @@ def build_server(tools: HeistTools):
     def clear_loot(item_id: str, note: str = "") -> str:
         return wrap(tools.clear_loot)(item_id, note)
 
+    def search(source: str, query: str) -> str:
+        return wrap(tools.search)(source, query)
+
+    def read_draft() -> str:
+        return wrap(tools.read_draft)()
+
+    def flag_entry(loot_id: str, problem: str, suggestion: str = "") -> str:
+        return wrap(tools.flag_entry)(loot_id, problem, suggestion)
+
+    def approve_draft(note: str = "") -> str:
+        return wrap(tools.approve_draft)(note)
+
     def publish_brief(title: str, tldr: list[str], entries: list[BriefEntry], fixer_note: str = "") -> str:
         return wrap(tools.publish_brief)(title, tldr, [e.model_dump() if isinstance(e, BriefEntry) else e
                                                        for e in entries], fixer_note)
@@ -350,7 +457,9 @@ def tools_from_env() -> HeistTools:
     limits = Limits(max_stash=int(env.get("HEIST_MAX_STASH", d.max_stash)),
                     max_reads=int(env.get("HEIST_MAX_READS", d.max_reads)),
                     max_clear=int(env.get("HEIST_MAX_CLEAR", d.max_clear)),
-                    max_items=int(env.get("HEIST_MAX_ITEMS", d.max_items)))
+                    max_items=int(env.get("HEIST_MAX_ITEMS", d.max_items)),
+                    max_searches=int(env.get("HEIST_MAX_SEARCHES", d.max_searches)),
+                    max_drafts=int(env.get("HEIST_MAX_DRAFTS", d.max_drafts)))
     return HeistTools(crew, store, targets, since_hours=float(env.get("HEIST_SINCE_HOURS", "72")),
                       language=env.get("HEIST_LANGUAGE", "vi"), limits=limits)
 

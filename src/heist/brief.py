@@ -38,6 +38,25 @@ class BriefStats(BaseModel):
     cleared: int = 0
     dropped: int = 0
     cost_usd: float | None = None
+    rounds: int = 0  # message rounds after the first pass
+    messages: int = 0  # messages the crew sent each other
+    drafts: int = 0  # draft versions the fixer wrote
+    tokens: int = 0  # model tokens the whole crew used
+
+
+class AuditFinding(BaseModel):
+    loot_id: str | None = None  # None or "title": the title / tldr
+    problem: str
+    suggestion: str = ""
+
+
+class Audit(BaseModel):
+    """What the auditor said about the version that went on the board."""
+
+    status: Literal["approved", "flagged", "unaudited"] = "unaudited"
+    version: int = 0
+    note: str = ""
+    findings: list[AuditFinding] = []
 
 
 class Brief(BaseModel):
@@ -49,4 +68,5 @@ class Brief(BaseModel):
     items: list[BriefItem]
     fixer_note: str = ""
     stats: BriefStats = BriefStats()
+    audit: Audit = Audit()
     sample: bool = False  # demo data for the site, not a real run

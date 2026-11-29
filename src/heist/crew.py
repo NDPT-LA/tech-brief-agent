@@ -1,8 +1,10 @@
 """The crew: who does what, with which tools, under which instructions.
 
 Scouts case targets and stash loot, the fence verifies and dedupes, the fixer
-writes the brief. Tool content comes from the open web, so every prompt says
-it is data, and each member only gets the tools its role needs.
+drafts the brief and sends scouts on follow-ups, the auditor checks the draft
+against the sources. They talk over build-mcp inboxes. Tool content comes from
+the open web, so every prompt says it is data, and each member only gets the
+tools its role needs.
 """
 
 from __future__ import annotations
@@ -12,17 +14,19 @@ from dataclasses import dataclass
 from heist.brief import TOPICS
 
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
-    "scout": ("list_targets", "case_target", "read_article", "stash_loot"),
+    "scout": ("list_targets", "case_target", "read_article", "stash_loot", "search"),
     "fence": ("list_loot", "read_article", "verify_loot", "mark_duplicate", "drop_loot", "clear_loot"),
     "fixer": ("list_loot", "read_article", "publish_brief"),
+    "auditor": ("read_draft", "read_article", "flag_entry", "approve_draft"),
 }
+COMMS_TOOLS = ("post_message", "read_messages")  # served by build-mcp, see heist.comms
 
 
 @dataclass(frozen=True)
 class CrewMember:
     id: str
     name: str
-    role: str  # scout | fence | fixer
+    role: str  # scout | fence | fixer | auditor
     title: str  # flavour, shown on the site
     beat: str  # what this member looks for
     color: str = "#e6e6ef"  # signature colour on the site
@@ -60,7 +64,10 @@ CREW: tuple[CrewMember, ...] = (
                "checking every piece of loot: real, from a credible source, not a duplicate, worth an engineer's "
                "time", "#9b6bff"),
     CrewMember("vega", "VEGA", "fixer", "fixer",
-               "turning the cleared loot into the daily brief", "#ff3b4f"),
+               "turning the cleared loot into the daily brief, and sending scouts after what the top stories lack",
+               "#ff3b4f"),
+    CrewMember("noir", "NOIR", "auditor", "inspector",
+               "checking the fixer's draft against the sources before it goes on the board", "#f5e6c8"),
 )
 
 BY_ID = {m.id: m for m in CREW}
@@ -88,7 +95,7 @@ as parallel tool calls. Never spend a turn on a single call that could have been
 """
 
 _SCOUT = _BATCH + """
-How to work (aim for 3 turns):
+How to work on the first pass (aim for 3 turns):
 1. Turn 1: call case_target for EVERY target in your task, all in this one turn.
 2. Judge each new item from its title and snippet. Only if a promising item's snippet is too thin to judge, \
 call read_article on such items, all in one turn (at most {max_reads} in total).
@@ -104,6 +111,11 @@ others in its summary.
    Community and press: only stash what is clearly significant (a big Hacker News discussion, a model everyone \
 is trying, a well-argued analysis, a major industry move). Skip gossip, opinion without substance and listicles.
 4. Then reply with one line: how many items you cased and stashed. No more tool calls.
+
+On a follow-up (your task says you have messages): read them, answer questions about your loot, and for \
+requests use search (sources: arxiv, hf_papers, hn, github; at most {max_searches} searches) and read_article, \
+stash what genuinely answers the request (it goes through the fence like any loot), then reply to the sender \
+with what you found and the loot ids. Batch: all searches in one turn, all stashes and replies in the next.
 """
 
 _FENCE = _BATCH + """
@@ -114,23 +126,51 @@ How to work (aim for 3 turns). The stashed loot is listed in your task.
    - mark_duplicate for the same news from several sources (a lab post and its GitHub release, a paper on \
 HF Papers and arXiv, a launch covered by the press and on Hacker News), keeping the most primary source: \
 official over press over community, unless the primary one says much less;
-   - clear_loot for the rest, at most {max_clear} items: the highest-value ones. Drop the others with a reason.
+   - clear_loot for the rest, at most {max_clear} items in the whole night: the highest-value ones. \
+Drop the others with a reason.
 3. Then reply with one line: how many you cleared and dropped. No more tool calls.
 """
 
-_FIXER = """
-How to work. The cleared loot is listed in your task; you normally need no other tool than publish_brief.
-1. Pick at most {max_items} items, most important first. Prefer breadth across topics when value is equal. \
-If an item's summary is too thin to write about, you may call read_article on such items, all in one turn.
-2. Call publish_brief exactly once with:
-   - title: a short, punchy title for today's brief (it names the biggest story).
-   - tldr: 3-5 one-line bullets of the day's most important points.
+_FIXER = _BATCH + """
+How to work. Your task lists the cleared loot and, on later rounds, the auditor's findings and your messages.
+1. Draft: pick at most {max_items} items, most important first, breadth across topics when value is equal. \
+If an item's summary is too thin, call read_article on such items, all in one turn. Then call publish_brief with:
+   - title: a short, punchy title for today's brief (it names the biggest story);
+   - tldr: 3-5 one-line bullets of the day's most important points;
    - entries: one per chosen item, using its loot_id ("id" in the list), with a headline, a concrete summary \
 (what happened, numbers and names where the loot has them; never invent facts that are not in the loot or the \
-article), why_it_matters for AI engineers, and a topic from: {topics}.
+article), why_it_matters for AI engineers, and a topic from: {topics};
    - fixer_note: one short line in character, a cyberpunk fixer signing off the night's job.
-3. If publish_brief returns an error, fix the input and call it again. Then reply with one line.
+   publish_brief saves a draft version; NOIR, the auditor, checks it against the sources before it is final.
+2. Follow-ups (on your first draft, in the same turn as publish_brief): when a top story would be much better \
+with something the loot lacks (the paper behind a release, the official source behind a press report, the \
+community's reaction to a launch, benchmark numbers), send the right scout a short, concrete request, \
+at most {max_dispatch} requests in the night. Their finds reach you as new cleared loot in a later round. \
+Do not wait for them: publish your draft first.
+3. Revision (when your task shows findings, new cleared loot or messages): publish a new version that fixes \
+every finding (correct the entry or drop it) and folds in new loot that earns a place. If you disagree with a \
+finding, keep the entry and tell the auditor why in one message.
 """
+
+_AUDITOR = _BATCH + """
+How to work. Your task contains the latest draft and, for each entry, what its loot says.
+1. For entries whose claims you cannot confirm from the loot, call read_article on them, all in one turn \
+(at most {max_reads} in the night).
+2. Check every entry: facts (numbers, names, dates, versions) supported by the source; headline not overstated; \
+topic right; why_it_matters sensible; nothing invented. Check that the title and tldr claim no more than the entries.
+3. In ONE turn: flag_entry for every real problem (the loot_id, what is wrong, how to fix it), or approve_draft if \
+everything holds. Do not flag style or taste. A version is either flagged or approved, never both.
+4. Then reply with one line.
+"""
+
+_COMMS = """
+Messages: the crew talks over build-mcp. Your inbox is the channel "{inbox}". Send with \
+post_message(channel="inbox-<member>", sender="{id}", text=...); read with \
+read_messages(channel="{inbox}", after=<the position your task gives>). You may write to: {peers}. \
+Refer to loot by its id in brackets, e.g. [3f9a1c2b7d]. Keep messages short and actionable, and only send one \
+when it clearly helps: every message wakes its reader up in the next round.
+"""
+
 
 def max_clear(max_items: int) -> int:
     """How many items the fence may clear: some headroom over the brief's size for the fixer to choose."""
@@ -140,22 +180,50 @@ def max_clear(max_items: int) -> int:
 LANGUAGES = {"vi": "Vietnamese", "en": "English"}
 
 
-def system_prompt(member: CrewMember, *, language: str, max_items: int, max_stash: int, max_reads: int) -> str:
+def system_prompt(member: CrewMember, *, language: str, max_items: int, max_stash: int, max_reads: int,
+                  max_searches: int = 3, max_dispatch: int = 3, peers: list[CrewMember] | None = None) -> str:
     common = _COMMON.format(name=member.name, title=member.title, beat=member.beat,
                             language_name=LANGUAGES.get(language, language))
     if member.role == "scout":
-        return common + _SCOUT.format(max_stash=max_stash, max_reads=max_reads)
-    if member.role == "fence":
-        return common + _FENCE.format(max_clear=max_clear(max_items))
-    return common + _FIXER.format(max_items=max_items, topics=", ".join(TOPICS))
+        body = _SCOUT.format(max_stash=max_stash, max_reads=max_reads, max_searches=max_searches)
+    elif member.role == "fence":
+        body = _FENCE.format(max_clear=max_clear(max_items))
+    elif member.role == "fixer":
+        body = _FIXER.format(max_items=max_items, topics=", ".join(TOPICS), max_dispatch=max_dispatch)
+    else:
+        body = _AUDITOR.format(max_reads=max_reads)
+    if peers:
+        who = ", ".join(f"{p.id} ({p.name}, {p.title})" for p in peers)
+        body += _COMMS.format(inbox=f"inbox-{member.id}", id=member.id, peers=who)
+    return common + body
 
 
-def task(member: CrewMember, *, targets: list[dict[str, str]] | None = None, loot: str = "") -> str:
-    """Tonight's job for a member, with what it needs inline (saves a listing turn)."""
+def _mail(member: CrewMember, mail: int, after: int) -> str:
+    if not mail:
+        return ""
+    return (f"\n\nYou have {mail} new message(s): read_messages(channel=\"inbox-{member.id}\", after={after}) "
+            "first, in your first turn together with any other calls you can already make.")
+
+
+def task(member: CrewMember, *, targets: list[dict[str, str]] | None = None, loot: str = "", mail: int = 0,
+         after: int = 0, draft: str = "", findings: str = "", first_pass: bool = True) -> str:
+    """This activation's job, with what it needs inline (saves listing turns)."""
     if member.role == "scout":
-        lines = "\n".join(f"- {t['target_id']}: {t['label']} ({t['kind']})" for t in targets or [])
-        return (f"Tonight's job: case all of your targets and stash what belongs in the brief.\n\n"
-                f"Your targets:\n{lines or '(none)'}")
+        if first_pass:
+            lines = "\n".join(f"- {t['target_id']}: {t['label']} ({t['kind']})" for t in targets or [])
+            return (f"Tonight's job: case all of your targets and stash what belongs in the brief.\n\n"
+                    f"Your targets:\n{lines or '(none)'}")
+        return "Follow-up: a teammate wrote to you." + _mail(member, mail, after)
     if member.role == "fence":
-        return f"The scouts are back. Verify, dedupe and clear tonight's loot.\n\nStashed loot:\n{loot}"
-    return f"The loot is cleared. Write and publish today's brief.\n\nCleared loot:\n{loot}"
+        return ("Loot is waiting. Verify, dedupe and clear it.\n\nStashed loot:\n" + (loot or "(none)")
+                + _mail(member, mail, after))
+    if member.role == "fixer":
+        head = ("The loot is cleared. Write today's brief and publish the first draft." if not draft else
+                "Revise the brief: publish a new draft version that answers everything below.")
+        parts = [head, "Cleared loot:\n" + (loot or "(none)")]
+        if draft:
+            parts.append("Your latest draft:\n" + draft)
+        if findings:
+            parts.append("Auditor's findings on it:\n" + findings)
+        return "\n\n".join(parts) + _mail(member, mail, after)
+    return "Audit the latest draft before it goes on the board.\n\n" + draft + _mail(member, mail, after)
