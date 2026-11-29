@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -86,6 +87,9 @@ class HeistTools:
         self._fetch = fetch
         self._read = read
         self._search = search
+        # Tools may run in parallel (harness runs parallel-safe calls on threads): a limit check and the
+        # event that counts against it happen under one lock, so parallel calls cannot overshoot a limit.
+        self._limits_lock = threading.RLock()
 
     def _ev(self, action: str, **data: Any) -> None:
         self.store.event(self.member.id, action, **data)
@@ -140,9 +144,10 @@ class HeistTools:
 
     def read_article(self, item_id: str) -> str:
         item = self._readable(item_id)
-        if self.store.count_events(self.member.id, "peek") >= self.limits.max_reads:
-            raise HeistError(f"read limit reached ({self.limits.max_reads} articles); judge from the snippets")
-        self._ev("peek", item=item_id, target=item["target"], title=item["title"])
+        with self._limits_lock:
+            if self.store.count_events(self.member.id, "peek") >= self.limits.max_reads:
+                raise HeistError(f"read limit reached ({self.limits.max_reads} articles); judge from the snippets")
+            self._ev("peek", item=item_id, target=item["target"], title=item["title"])
         try:
             art = self._read(item["url"])
         except (httpx.HTTPError, OSError) as exc:
@@ -157,12 +162,13 @@ class HeistTools:
             raise HeistError(f"item is {item['status']}, not cased")
         if not 1 <= int(score) <= 5:
             raise HeistError("score must be 1-5")
-        if self.store.count_events(self.member.id, "grab") >= self.limits.max_stash:
-            raise HeistError(f"stash limit reached ({self.limits.max_stash} items): keep only the best; "
-                             "stop stashing and report")
-        self.store.update(item_id, status="stashed", headline=headline.strip(), summary=summary.strip(),
-                          topics=[str(x) for x in topics][:4], score=int(score), why=why.strip())
-        self._ev("grab", item=item_id, target=item["target"], title=headline.strip()[:120], score=int(score))
+        with self._limits_lock:
+            if self.store.count_events(self.member.id, "grab") >= self.limits.max_stash:
+                raise HeistError(f"stash limit reached ({self.limits.max_stash} items): keep only the best; "
+                                 "stop stashing and report")
+            self.store.update(item_id, status="stashed", headline=headline.strip(), summary=summary.strip(),
+                              topics=[str(x) for x in topics][:4], score=int(score), why=why.strip())
+            self._ev("grab", item=item_id, target=item["target"], title=headline.strip()[:120], score=int(score))
         return f"Stashed {item_id}."
 
     def search(self, source: str, query: str) -> str:
@@ -171,6 +177,10 @@ class HeistTools:
             raise HeistError(f"source must be one of {sorted(sources.SEARCH_TARGETS)}")
         if not query.strip():
             raise HeistError("query is empty")
+        with self._limits_lock:  # searches are few: they run one at a time, so the count stays exact
+            return self._search_locked(t, source, query)
+
+    def _search_locked(self, t: Target, source: str, query: str) -> str:
         if self.store.count_events(self.member.id, "search") >= self.limits.max_searches:
             raise HeistError(f"search limit reached ({self.limits.max_searches}); work with what you found")
         try:
@@ -241,10 +251,11 @@ class HeistTools:
         return f"Dropped {item_id}."
 
     def clear_loot(self, item_id: str, note: str = "") -> str:
-        item = self._stashed(item_id, "cleared")
-        if len(self.store.list("cleared")) >= self.limits.max_clear:
-            raise HeistError(f"clear limit reached ({self.limits.max_clear} items); drop the rest with a reason")
-        self.store.update(item_id, status="cleared", note=note.strip()[:300] or None)
+        with self._limits_lock:
+            item = self._stashed(item_id, "cleared")
+            if len(self.store.list("cleared")) >= self.limits.max_clear:
+                raise HeistError(f"clear limit reached ({self.limits.max_clear} items); drop the rest with a reason")
+            self.store.update(item_id, status="cleared", note=note.strip()[:300] or None)
         self._ev("clear", item=item_id, target=item["target"], title=(item["headline"] or item["title"])[:120])
         return f"Cleared {item_id}."
 

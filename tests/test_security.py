@@ -264,3 +264,28 @@ def test_budget_stops_a_member_after_its_tokens():
     b.complete("s", [], [])  # 700 < 1000: allowed, ends at 1400
     with pytest.raises(BudgetExceeded, match="kitsu used 1400 of its 1000"):
         b.complete("s", [], [])
+
+
+def test_limits_hold_under_parallel_calls(store):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    def slow_read(url):
+        time.sleep(0.05)  # the network call happens outside the lock
+        return {"title": "", "description": "", "published": None, "text": "body"}
+
+    k = HeistTools("kitsu", store, TARGETS, limits=Limits(max_reads=2), fetch=lambda t: list(ITEMS[t.id]),
+                   read=slow_read)
+    k.case_target("lab")
+    ids = [loot_id(f"https://lab.example/{i}") for i in range(5)] * 2
+
+    def read(lid):
+        try:
+            k.read_article(lid)
+            return True
+        except HeistError:
+            return False
+
+    with ThreadPoolExecutor(8) as ex:
+        ok = list(ex.map(read, ids))
+    assert sum(ok) == 2

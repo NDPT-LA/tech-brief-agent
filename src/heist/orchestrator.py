@@ -117,6 +117,8 @@ class MemberResult:
 
 ProviderFactory = Callable[[CrewMember], Any]
 OUR_KEYS = ("rpm",)  # provider options read here, not by harness
+# Tools a turn may run concurrently: each is network-bound, and the server keeps its limits exact under a lock.
+PARALLEL_TOOLS = {"case_target", "read_article", "verify_loot", "search"}
 
 
 def has_key(spec: dict[str, Any]) -> bool:
@@ -206,7 +208,10 @@ def run_member(a: Activation, s: Settings, run_dir: Path, day: str, ignore_seen:
         mgr.register_tools(all_tools)
         tools = ToolRegistry()
         for name in sorted(allowed & set(all_tools.tools)):
-            tools.register(all_tools.tools[name])
+            tool = all_tools.tools[name]
+            if name.split("__")[-1] in PARALLEL_TOOLS:
+                tool.parallel_safe = True  # network-bound and independent: harness runs a turn's calls together
+            tools.register(tool)
 
         def approver(name: str, _args: dict[str, Any], **_: Any) -> bool | str:
             # Only this member's tools exist in its registry; anything else is refused.

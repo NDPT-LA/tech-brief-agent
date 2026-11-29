@@ -12,6 +12,14 @@ class NotFound(Exception):
     status_code = 404
 
 
+class Overloaded(Exception):
+    status_code = 503
+
+
+class BadToolCall(Exception):
+    status_code = 400
+
+
 class Fake:
     def __init__(self, id, *outcomes):
         self.id, self.model, self.clearance = id, f"{id}-model", 3
@@ -100,3 +108,20 @@ def test_failover_inside_a_harness_agent():
     # the reply is filed under the model that wrote it, so provider-only data is replayed to it alone
     # (harness's providers_used is noted before the call, so it still names "a")
     assert agent.transcript[-1].raw_provider == "b"
+
+
+def test_flaky_errors_skip_a_provider_for_one_request_only():
+    a = Fake("a", Overloaded("model overloaded"), "a-later")
+    b = Fake("b", "b-now")
+    f = Failover([a, b])
+    assert f.complete("s", [], []) == "b-now" and f.id == "b"
+    assert "a" not in failover.SPENT  # not dropped for the night
+    assert Failover([a, b]).complete("s", [], []) == "a-later"  # the next request tries a again
+
+
+def test_malformed_tool_call_moves_on_and_all_failing_raises_the_last_error():
+    assert classify(BadToolCall("Failed to parse tool call arguments as JSON")) == "flaky"
+    assert classify(BadToolCall("messages: field required")) == "other"
+    f = Failover([Fake("a", BadToolCall("tool call parse")), Fake("b", Overloaded("503"))])
+    with pytest.raises(AllSpent, match="last error: Overloaded"):
+        f.complete("s", [], [])

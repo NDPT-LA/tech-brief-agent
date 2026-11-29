@@ -47,19 +47,25 @@ def _status(exc: BaseException) -> int | None:
 
 
 def classify(exc: BaseException) -> str:
-    """'minute' (wait and retry), 'spent' (switch provider) or 'other' (re-raise)."""
+    """What to do about a failed request:
+    'minute' wait and retry the same provider; 'spent' drop the provider for the night;
+    'flaky' try the next provider for this request only; 'other' re-raise."""
     status = _status(exc)
+    name = type(exc).__name__
     text = str(exc).lower().replace("_", " ")
     squashed = text.replace(" ", "")
-    if status == 429 or type(exc).__name__ == "RateLimitError":
+    if status == 429 or name == "RateLimitError":
         daily = any(k in squashed for k in ("perday", "tokensperday", "requestsperday", "(rpd)", "(tpd)", "daily"))
         minute = any(k in squashed for k in ("perminute", "(rpm)", "(tpm)", "persecond", "(rps)"))
         return "minute" if minute and not daily else "spent"
-    if status in (401, 402, 403, 404, 413) or type(exc).__name__ in (
-            "NotFoundError", "PermissionDeniedError", "AuthenticationError"):
-        return "spent"  # bad key, no credit, model renamed or not on this tier, request above its token limit
-    if type(exc).__name__ in ("APIConnectionError", "ConnectError", "ConnectTimeout"):
+    if status in (401, 402, 403, 404, 413) or name in ("NotFoundError", "PermissionDeniedError", "AuthenticationError"):
+        return "spent"  # bad key, no plan/credit, model renamed or not on this tier, request above its token limit
+    if name in ("APIConnectionError", "ConnectError", "ConnectTimeout"):
         return "spent"  # nothing listening (e.g. a local server that is not running)
+    if (status is not None and (status >= 500 or status == 408)) or name in ("InternalServerError", "APITimeoutError"):
+        return "flaky"  # overloaded or timed out: another provider may answer this one
+    if status == 400 and any(k in text for k in ("tool call", "tool use failed", "function call", "parse")):
+        return "flaky"  # the model produced a malformed tool call
     return "other"
 
 
@@ -73,15 +79,20 @@ class Failover:
         self.minute_waits = minute_waits
         self.wait_s = wait_s
         self._sleep = sleep
+        self._answered: Any = None  # the provider that answered the last request
 
-    @property
-    def current(self) -> Any:
+    def _pick(self, skip: set[str] = frozenset()) -> Any:  # type: ignore[assignment]
         with _lock:
             for p in self.providers:
-                if p.id not in SPENT:
+                if p.id not in SPENT and p.id not in skip:
                     return p
         raise AllSpent("every model in the chain is out of quota or unavailable: "
                        + ", ".join(f"{p.id} ({p.model})" for p in self.providers))
+
+    @property
+    def current(self) -> Any:
+        a = self._answered
+        return a if a is not None and a.id not in SPENT else self._pick()
 
     # Provider protocol --------------------------------------------------------------
     @property
@@ -98,11 +109,20 @@ class Failover:
 
     def complete(self, system: str, tools: list, transcript: list, on_delta: Any = None) -> Any:
         waits = 0
+        skip: set[str] = set()  # providers that failed this request only (overloaded, a malformed tool call)
+        last: Exception | None = None
         while True:
-            p = self.current
+            try:
+                p = self._pick(skip)
+            except AllSpent as spent:
+                if last is not None:
+                    raise AllSpent(f"{spent}; last error: {type(last).__name__}: {str(last)[:200]}") from last
+                raise
             throttle(p.id, self._sleep)
             try:
-                return p.complete(system, tools, transcript, on_delta)
+                turn = p.complete(system, tools, transcript, on_delta)
+                self._answered = p
+                return turn
             except Exception as exc:
                 kind = classify(exc)
                 if kind == "minute" and waits < self.minute_waits:
@@ -111,12 +131,16 @@ class Failover:
                     continue
                 if kind == "other":
                     raise
-                with _lock:
-                    SPENT.add(p.id)
-                waits = 0
-                nxt = next((q for q in self.providers if q.id not in SPENT), None)
+                last, waits = exc, 0
+                if kind == "flaky":
+                    skip.add(p.id)
+                else:
+                    with _lock:
+                        SPENT.add(p.id)
+                nxt = next((q for q in self.providers if q.id not in SPENT and q.id not in skip), None)
                 if self.on_switch:
-                    self.on_switch(p.id, nxt.id if nxt else "-", f"{type(exc).__name__}: {str(exc)[:160]}")
+                    scope = " for this request" if kind == "flaky" else ""
+                    self.on_switch(p.id, (nxt.id if nxt else "-") + scope, f"{type(exc).__name__}: {str(exc)[:160]}")
 
     def cost(self, usage: Any) -> float | None:
         return self.current.cost(usage)

@@ -2,7 +2,8 @@
 
 [run]
 language = "vi"              # language of the brief: vi | en
-since_hours = 72             # dated items newer than this count as new (seen.json stops repeats)
+since_hours = 168            # dated items newer than this count as new; seen.json stops repeats, so a
+                             # wide window only means nothing is missed after quiet days or a failed night
 max_items = 12               # stories in the brief
 max_stash_per_scout = 8
 max_reads_per_scout = 3      # read_article calls per member
@@ -10,7 +11,7 @@ max_searches = 3             # follow-up searches per scout
 max_dispatch = 3             # follow-up requests the fixer sends scouts
 max_drafts = 3               # draft versions of the brief (each one audited)
 max_rounds = 3               # message rounds after the scouts' first pass
-max_turns = 8                # per activation; the prompts aim for ~3 batched turns
+max_turns = 12               # per activation; the prompts aim for ~3 batched turns, some models take more
 parallel = 4                 # members of a phase running at once; `rpm` below paces each provider
 spread = true                # scouts start on different providers (their chain is rotated per scout)
 messaging = true             # crew inboxes over build-mcp (vendor/build-mcp)
