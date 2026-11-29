@@ -103,6 +103,15 @@ uv run heist run --ignore-seen  # re-report everything in the window (testing)
 cd web && npm install && npm run dev
 ```
 
+### Watch a night live
+
+```bash
+uv run heist run --live            # terminal 1: the night, streamed on http://127.0.0.1:8787
+cd web && npm run dev              # terminal 2: open the site on localhost
+```
+
+On localhost the site looks for a live run first. While one is going on, the replay turns into a live view: each event plays as the crew writes it (the scene speeds up to catch up when many arrive at once), and the brief goes on the board when the night ends. [`live.py`](src/heist/live.py) tails the run's event log read-only and serves it as Server-Sent Events, on localhost only. `?live=PORT` picks another port.
+
 Models and limits are set in [`heist.toml`](heist.toml). Providers use harness's format, so any Anthropic model works, as does any OpenAI-compatible endpoint (Ollama, Gemini, OpenRouter, …). Sources are listed in [`targets.toml`](targets.toml).
 
 
@@ -128,7 +137,8 @@ src/heist/
   budget.py        token budget per crew member
   auth.py          per-run crew tokens for heist-mcp
   brief.py         brief schema (pydantic), shared with the site
-  cli.py           heist run | targets | case
+  cli.py           heist run [--live] | targets | case
+  live.py          Server-Sent Events of a running night, for the site (localhost)
 vendor/build-mcp/  git submodule: NDPT-LA/build-mcp, the message channels
 web/               Vite + TypeScript + three.js site: 3D station replay of the night, station board
 tests/             offline tests, including the whole job over real MCP stdio with scripted models

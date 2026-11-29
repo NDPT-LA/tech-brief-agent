@@ -372,7 +372,9 @@ def export(day: str, s: Settings, store: Store, brief: Brief) -> Path:
 # -- the night -----------------------------------------------------------------------------------------
 
 def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
-              make_provider: ProviderFactory | None = None) -> Brief:
+              make_provider: ProviderFactory | None = None,
+              on_start: Callable[[Path, str], None] | None = None) -> Brief:
+    """Run the night. `on_start(run_dir, day)` is called once the run's store exists (e.g. to serve it live)."""
     make_provider = make_provider or settings_provider(s)
     failover.SPENT.clear()  # quotas are judged afresh each run
     day = day or datetime.now(UTC).date().isoformat()
@@ -380,6 +382,8 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
     if run_dir.exists():
         shutil.rmtree(run_dir)  # a rerun starts a fresh job
     store = Store(run_dir, s.data_dir)
+    if on_start:
+        on_start(run_dir, day)
     run_key = auth.create_run_key(run_dir)  # crew tokens are derived from it; deleted when the run ends
     if ignore_seen:
         store.seen.urls.clear()

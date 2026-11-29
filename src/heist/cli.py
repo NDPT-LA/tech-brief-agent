@@ -21,6 +21,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--day", help="date of the brief (default: today, UTC)")
     r.add_argument("--config", default="heist.toml")
     r.add_argument("--ignore-seen", action="store_true", help="ignore data/seen.json (testing)")
+    r.add_argument("--live", action="store_true",
+                   help="stream the night to the site as it happens (open the site with `npm run dev` in web/)")
+    r.add_argument("--live-port", type=int, default=8787)
     t = sub.add_parser("targets", help="list the targets")
     t.add_argument("--config", default="heist.toml")
     c = sub.add_parser("case", help="fetch one target without any model")
@@ -35,7 +38,27 @@ def main(argv: list[str] | None = None) -> int:
 
     s = Settings.load(args.config)
     if args.cmd == "run":
-        run_heist(s, args.day, args.ignore_seen)
+        if not args.live:
+            run_heist(s, args.day, args.ignore_seen)
+            return 0
+        import time
+
+        from heist.live import LiveServer
+
+        servers: list[LiveServer] = []
+
+        def serve(run_dir, day):  # once the run's store exists
+            servers.append(LiveServer(run_dir / "heist.db", day, args.live_port).start())
+            print(f"[ live] streaming on {servers[0].url}/events — open the site with `npm run dev` in web/",
+                  flush=True)
+
+        try:
+            run_heist(s, args.day, args.ignore_seen, on_start=serve)
+        finally:
+            if servers:
+                servers[0].finish()
+                time.sleep(3)  # let open viewers read the last events and the end signal
+                servers[0].close()
         return 0
     targets = load_targets(s.targets)
     if args.cmd == "targets":
