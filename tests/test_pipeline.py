@@ -112,7 +112,7 @@ domains = ["127.0.0.1"]
                       "item_id": m9, "headline": "Lab ra mắt M-9", "summary": "Model mới, context 2M.",
                       "topics": ["LLM"], "score": 5, "why": "lớn"})),
                   done("cased 2, stashed 1")],
-        "doc": [done("no targets")], "patch": [done("no targets")], "ghost": [done("no targets")],
+
         "moth": [resp("tool_use", tool_use(1, "verify_loot", {"item_id": m9})),
                  # one turn, several calls: the batching the prompts ask for
                  resp("tool_use", tool_use(2, "clear_loot", {"item_id": m9}),
@@ -123,6 +123,10 @@ domains = ["127.0.0.1"]
                      "fixer_note": "Hàng sạch."})),
                  done("published")],
     }
+    from heist.crew import CREW
+
+    for m in CREW:  # scouts without targets in this test just report back
+        scripts.setdefault(m.id, [done("no targets")])
     clients = {k: FakeClient(*v) for k, v in scripts.items()}
 
     def make_provider(member):
@@ -154,5 +158,8 @@ domains = ["127.0.0.1"]
     assert ("kitsu", "grab") in actions and ("moth", "clear") in actions and ("vega", "publish") in actions
     assert ("moth", "drop") in actions
     assert actions[-1] == ("vega", "exit")
+    crew = {m["id"]: m for m in json.loads((site_dir / "crew.json").read_text())}
+    assert crew["kitsu"]["targets"] == [{"id": "lab", "label": "Lab", "kind": "feed", "tier": "official"}]
+    assert crew["vega"]["role"] == "fixer" and crew["vega"]["color"].startswith("#")
     seen = json.loads((tmp_path / "data" / "seen.json").read_text())["urls"]
     assert set(seen) == {f"{site}/news/m9", f"{site}/news/customer"}

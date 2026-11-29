@@ -1,14 +1,17 @@
 # Targets: the official sources the crew works.
 #
 # Each target belongs to one crew member (see src/heist/crew.py).
+# tier: official (default) | community | press — official is ground truth, the rest are leads.
 # kind:
 #   feed            RSS/Atom feed                      (url)
 #   arxiv           arXiv API search                   (query)
 #   hf_papers       Hugging Face Daily Papers          (no options)
 #   github_releases GitHub releases of a repo          (repo)
 #   html_index      index page without a feed          (url, pattern = regex the article hrefs match)
+#   hn              Hacker News stories via Algolia    (queries, min_points)
+#   hf_trending     trending models on Hugging Face    (no options)
 #
-# `domains`: hosts an item's link may point to. The fence drops anything else.
+# `domains`: hosts an item's link may point to. The fence drops anything else ("*": any, for aggregators).
 # html_index targets have no dates: the first run only memorises what is
 # already there ("seeding"), later runs report links that appear.
 
@@ -233,3 +236,501 @@ crew = "ghost"
 kind = "feed"
 url = "https://github.blog/ai-and-ml/feed/"
 domains = ["github.blog"]
+
+# ── KITSU · more labs and model makers ─────────────────────────────────────────
+[[target]]
+id = "apple-ml"
+label = "Apple ML Research"
+crew = "kitsu"
+kind = "feed"
+url = "https://machinelearning.apple.com/rss.xml"
+domains = ["machinelearning.apple.com"]
+
+[[target]]
+id = "google-dev"
+label = "Google for Developers"
+crew = "kitsu"
+kind = "feed"
+url = "https://developers.googleblog.com/feeds/posts/default"
+domains = ["developers.googleblog.com"]
+
+[[target]]
+id = "cohere"
+label = "Cohere"
+crew = "kitsu"
+kind = "html_index"
+url = "https://cohere.com/blog"
+pattern = '^/blog/[a-z0-9][a-z0-9-]+$'
+domains = ["cohere.com"]
+
+[[target]]
+id = "ai2"
+label = "Ai2"
+crew = "kitsu"
+kind = "html_index"
+url = "https://allenai.org/blog"
+pattern = '^/blog/[a-z0-9][a-z0-9-]+$'
+domains = ["allenai.org"]
+
+[[target]]
+id = "stability"
+label = "Stability AI"
+crew = "kitsu"
+kind = "html_index"
+url = "https://stability.ai/news"
+pattern = '^/news-updates/[a-z0-9][a-z0-9-]+$'
+domains = ["stability.ai"]
+
+[[target]]
+id = "together"
+label = "Together AI"
+crew = "kitsu"
+kind = "html_index"
+url = "https://www.together.ai/blog"
+pattern = '^/blog/[a-z0-9][a-z0-9-]+$'
+domains = ["together.ai"]
+
+# ── DOC · more research ────────────────────────────────────────────────────────
+[[target]]
+id = "amazon-science"
+label = "Amazon Science"
+crew = "doc"
+kind = "feed"
+url = "https://www.amazon.science/index.rss"
+domains = ["amazon.science"]
+
+# ── PATCH · more training, serving and RAG stacks ──────────────────────────────
+[[target]]
+id = "sglang"
+label = "SGLang"
+crew = "patch"
+kind = "github_releases"
+repo = "sgl-project/sglang"
+domains = ["github.com"]
+
+[[target]]
+id = "trl"
+label = "TRL"
+crew = "patch"
+kind = "github_releases"
+repo = "huggingface/trl"
+domains = ["github.com"]
+
+[[target]]
+id = "peft"
+label = "PEFT"
+crew = "patch"
+kind = "github_releases"
+repo = "huggingface/peft"
+domains = ["github.com"]
+
+[[target]]
+id = "unsloth"
+label = "Unsloth"
+crew = "patch"
+kind = "github_releases"
+repo = "unslothai/unsloth"
+domains = ["github.com"]
+
+[[target]]
+id = "diffusers"
+label = "diffusers"
+crew = "patch"
+kind = "github_releases"
+repo = "huggingface/diffusers"
+domains = ["github.com"]
+
+[[target]]
+id = "sklearn"
+label = "scikit-learn"
+crew = "patch"
+kind = "github_releases"
+repo = "scikit-learn/scikit-learn"
+domains = ["github.com"]
+
+[[target]]
+id = "haystack"
+label = "Haystack"
+crew = "patch"
+kind = "github_releases"
+repo = "deepset-ai/haystack"
+domains = ["github.com"]
+
+[[target]]
+id = "dspy"
+label = "DSPy"
+crew = "patch"
+kind = "github_releases"
+repo = "stanfordnlp/dspy"
+domains = ["github.com"]
+
+[[target]]
+id = "qdrant"
+label = "Qdrant"
+crew = "patch"
+kind = "github_releases"
+repo = "qdrant/qdrant"
+domains = ["github.com"]
+
+[[target]]
+id = "pytorch-blog"
+label = "PyTorch blog"
+crew = "patch"
+kind = "html_index"
+url = "https://pytorch.org/blog/"
+pattern = '^https://pytorch\.org/blog/[a-z0-9][a-z0-9-]+/?$'
+domains = ["pytorch.org"]
+
+[[target]]
+id = "qdrant-blog"
+label = "Qdrant blog"
+crew = "patch"
+kind = "feed"
+url = "https://qdrant.tech/blog/index.xml"
+domains = ["qdrant.tech"]
+
+[[target]]
+id = "weaviate-blog"
+label = "Weaviate blog"
+crew = "patch"
+kind = "feed"
+url = "https://weaviate.io/blog/rss.xml"
+domains = ["weaviate.io"]
+
+[[target]]
+id = "pinecone-blog"
+label = "Pinecone blog"
+crew = "patch"
+kind = "html_index"
+url = "https://www.pinecone.io/blog/"
+pattern = '^/blog/[a-z0-9][a-z0-9-]+/?$'
+domains = ["pinecone.io"]
+
+# ── GHOST · more MCP, agent frameworks and coding agents ───────────────────────
+[[target]]
+id = "mcp-blog"
+label = "MCP blog"
+crew = "ghost"
+kind = "feed"
+url = "https://blog.modelcontextprotocol.io/index.xml"
+domains = ["blog.modelcontextprotocol.io"]
+
+[[target]]
+id = "mcp-registry"
+label = "MCP Registry"
+crew = "ghost"
+kind = "github_releases"
+repo = "modelcontextprotocol/registry"
+domains = ["github.com"]
+
+[[target]]
+id = "openai-agents"
+label = "OpenAI Agents SDK"
+crew = "ghost"
+kind = "github_releases"
+repo = "openai/openai-agents-python"
+domains = ["github.com"]
+
+[[target]]
+id = "pydantic-ai"
+label = "Pydantic AI"
+crew = "ghost"
+kind = "github_releases"
+repo = "pydantic/pydantic-ai"
+domains = ["github.com"]
+
+[[target]]
+id = "crewai"
+label = "CrewAI"
+crew = "ghost"
+kind = "github_releases"
+repo = "crewAIInc/crewAI"
+domains = ["github.com"]
+
+[[target]]
+id = "openhands"
+label = "OpenHands"
+crew = "ghost"
+kind = "github_releases"
+repo = "All-Hands-AI/OpenHands"
+domains = ["github.com"]
+
+[[target]]
+id = "cline"
+label = "Cline"
+crew = "ghost"
+kind = "github_releases"
+repo = "cline/cline"
+domains = ["github.com"]
+
+[[target]]
+id = "cursor"
+label = "Cursor changelog"
+crew = "ghost"
+kind = "html_index"
+url = "https://cursor.com/changelog"
+pattern = '^/changelog/[a-z0-9][a-z0-9-]+$'
+domains = ["cursor.com"]
+
+[[target]]
+id = "langchain-blog"
+label = "LangChain blog"
+crew = "ghost"
+kind = "html_index"
+url = "https://www.langchain.com/blog"
+pattern = '^/blog/[a-z0-9][a-z0-9-]+$'
+domains = ["langchain.com"]
+
+[[target]]
+id = "copilot"
+label = "GitHub Copilot changelog"
+crew = "ghost"
+kind = "feed"
+url = "https://github.blog/changelog/label/copilot/feed/"
+domains = ["github.blog"]
+
+# ── LENS · optics thief: computer vision and multimodal ────────────────────────
+[[target]]
+id = "ultralytics"
+label = "Ultralytics"
+crew = "lens"
+kind = "github_releases"
+repo = "ultralytics/ultralytics"
+domains = ["github.com"]
+
+[[target]]
+id = "ultralytics-blog"
+label = "Ultralytics blog"
+crew = "lens"
+kind = "html_index"
+url = "https://www.ultralytics.com/blog"
+pattern = '^/blog/[a-z0-9][a-z0-9-]+$'
+domains = ["ultralytics.com"]
+
+[[target]]
+id = "supervision"
+label = "Roboflow supervision"
+crew = "lens"
+kind = "github_releases"
+repo = "roboflow/supervision"
+domains = ["github.com"]
+
+[[target]]
+id = "roboflow-blog"
+label = "Roboflow blog"
+crew = "lens"
+kind = "feed"
+url = "https://blog.roboflow.com/rss/"
+domains = ["roboflow.com"]
+
+[[target]]
+id = "torchvision"
+label = "torchvision"
+crew = "lens"
+kind = "github_releases"
+repo = "pytorch/vision"
+domains = ["github.com"]
+
+[[target]]
+id = "arxiv-cv"
+label = "arXiv · Vision"
+crew = "lens"
+kind = "arxiv"
+query = 'cat:cs.CV AND (abs:"object detection" OR abs:segmentation OR abs:"vision-language" OR abs:"vision language model")'
+domains = ["arxiv.org"]
+
+# ── RIOT · street informant: community pulse and respected practitioners ───────
+[[target]]
+id = "hn"
+label = "Hacker News"
+crew = "riot"
+kind = "hn"
+queries = ["LLM", "GPT", "Claude", "Gemini", "AI agent", "open source model", "RAG", "MCP", "machine learning", "neural network"]
+min_points = 150
+domains = ["*"]
+tier = "community"
+
+[[target]]
+id = "hf-trending"
+label = "HF trending models"
+crew = "riot"
+kind = "hf_trending"
+domains = ["huggingface.co"]
+tier = "community"
+
+[[target]]
+id = "simonw"
+label = "Simon Willison"
+crew = "riot"
+kind = "feed"
+url = "https://simonwillison.net/atom/everything/"
+domains = ["simonwillison.net"]
+tier = "community"
+
+[[target]]
+id = "latent-space"
+label = "Latent Space"
+crew = "riot"
+kind = "feed"
+url = "https://www.latent.space/feed"
+domains = ["latent.space"]
+tier = "community"
+
+[[target]]
+id = "interconnects"
+label = "Interconnects"
+crew = "riot"
+kind = "feed"
+url = "https://www.interconnects.ai/feed"
+domains = ["interconnects.ai"]
+tier = "community"
+
+[[target]]
+id = "import-ai"
+label = "Import AI"
+crew = "riot"
+kind = "feed"
+url = "https://importai.substack.com/feed"
+domains = ["importai.substack.com", "jack-clark.net"]
+tier = "community"
+
+[[target]]
+id = "raschka"
+label = "Sebastian Raschka"
+crew = "riot"
+kind = "feed"
+url = "https://magazine.sebastianraschka.com/feed"
+domains = ["magazine.sebastianraschka.com", "sebastianraschka.com"]
+tier = "community"
+
+[[target]]
+id = "lilianweng"
+label = "Lilian Weng"
+crew = "riot"
+kind = "feed"
+url = "https://lilianweng.github.io/index.xml"
+domains = ["lilianweng.github.io"]
+tier = "community"
+
+[[target]]
+id = "karpathy"
+label = "Andrej Karpathy"
+crew = "riot"
+kind = "feed"
+url = "https://karpathy.bearblog.dev/feed/"
+domains = ["karpathy.bearblog.dev"]
+tier = "community"
+
+[[target]]
+id = "chip-huyen"
+label = "Chip Huyen"
+crew = "riot"
+kind = "feed"
+url = "https://huyenchip.com/feed.xml"
+domains = ["huyenchip.com"]
+tier = "community"
+
+[[target]]
+id = "eugeneyan"
+label = "Eugene Yan"
+crew = "riot"
+kind = "feed"
+url = "https://eugeneyan.com/rss/"
+domains = ["eugeneyan.com"]
+tier = "community"
+
+[[target]]
+id = "hamel"
+label = "Hamel Husain"
+crew = "riot"
+kind = "feed"
+url = "https://hamel.dev/index.xml"
+domains = ["hamel.dev"]
+tier = "community"
+
+[[target]]
+id = "alammar"
+label = "Jay Alammar"
+crew = "riot"
+kind = "feed"
+url = "https://jalammar.github.io/feed.xml"
+domains = ["jalammar.github.io", "newsletter.languagemodels.co"]
+tier = "community"
+
+[[target]]
+id = "the-gradient"
+label = "The Gradient"
+crew = "riot"
+kind = "feed"
+url = "https://thegradient.pub/rss/"
+domains = ["thegradient.pub"]
+tier = "community"
+
+# ── WIRE · wiretapper: industry and the press ──────────────────────────────────
+[[target]]
+id = "techcrunch"
+label = "TechCrunch AI"
+crew = "wire"
+kind = "feed"
+url = "https://techcrunch.com/category/artificial-intelligence/feed/"
+domains = ["techcrunch.com"]
+tier = "press"
+
+[[target]]
+id = "verge"
+label = "The Verge AI"
+crew = "wire"
+kind = "feed"
+url = "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+domains = ["theverge.com"]
+tier = "press"
+
+[[target]]
+id = "ars"
+label = "Ars Technica AI"
+crew = "wire"
+kind = "feed"
+url = "https://arstechnica.com/ai/feed/"
+domains = ["arstechnica.com"]
+tier = "press"
+
+[[target]]
+id = "mit-tr"
+label = "MIT Technology Review"
+crew = "wire"
+kind = "feed"
+url = "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+domains = ["technologyreview.com"]
+tier = "press"
+
+[[target]]
+id = "nvidia"
+label = "NVIDIA blog"
+crew = "wire"
+kind = "feed"
+url = "https://blogs.nvidia.com/feed/"
+domains = ["blogs.nvidia.com"]
+
+[[target]]
+id = "aws-ml"
+label = "AWS ML blog"
+crew = "wire"
+kind = "feed"
+url = "https://aws.amazon.com/blogs/machine-learning/feed/"
+domains = ["aws.amazon.com"]
+
+[[target]]
+id = "ms-ai"
+label = "Microsoft AI blog"
+crew = "wire"
+kind = "feed"
+url = "https://www.microsoft.com/en-us/ai/blog/feed/"
+domains = ["microsoft.com"]
+
+[[target]]
+id = "databricks"
+label = "Databricks blog"
+crew = "wire"
+kind = "feed"
+url = "https://www.databricks.com/feed"
+domains = ["databricks.com"]

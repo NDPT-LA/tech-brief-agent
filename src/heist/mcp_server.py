@@ -83,7 +83,10 @@ class HeistTools:
             self._ev("bust", target=t.id, label=t.label, error=str(exc)[:200])
             return f"Could not reach {t.label}: {type(exc).__name__}: {str(exc)[:200]}. Move on to the next target."
         found = [c for c in found if t.allows(c.url) and not c.extra.get("prerelease")]
-        if t.kind == "html_index" and not self.store.is_seeded(t.id):
+        # Without dates there is no window: on the first visit memorise what is there, report what appears later.
+        # (Trending lists are about now and are reported straight away.)
+        undated = bool(found) and all(c.published is None for c in found) and t.kind != "hf_trending"
+        if (t.kind == "html_index" or undated) and not self.store.is_seeded(t.id):
             n = len(self.store.case(self.member.id, t.id, found, seed=True))
             self._ev("seed", target=t.id, label=t.label, count=n)
             return (f"First visit to {t.label}: memorised {n} existing links. They are old news; "
@@ -94,10 +97,10 @@ class HeistTools:
         self._ev("case", target=t.id, label=t.label, count=len(new))
         if not new:
             return f"{t.label}: nothing new since the last run."
-        view = [{"id": n["id"], "title": n["title"], "published": n["published"], "snippet": n["snippet"][:500]}
-                for n in new[:25]]
-        more = f"\n({len(new) - 25} more not shown)" if len(new) > 25 else ""
-        return UNTRUSTED + _j({"target": t.label, "new_items": view}) + more
+        view = [{"id": n["id"], "title": n["title"], "published": n["published"], "snippet": n["snippet"][:400]}
+                for n in new[:15]]
+        more = f"\n({len(new) - 15} more not shown)" if len(new) > 15 else ""
+        return UNTRUSTED + _j({"target": t.label, "tier": t.tier, "new_items": view}) + more
 
     def read_article(self, item_id: str) -> str:
         item = self._loot(item_id)
@@ -128,8 +131,11 @@ class HeistTools:
         if status not in allowed:
             raise HeistError(f"status must be one of {allowed}")
         items = self.store.list(status)
-        return UNTRUSTED + _j([{**_brief_view(i), "source": self.targets[i["target"]].label
-                                if i["target"] in self.targets else i["target"]} for i in items])
+        def src(i: dict[str, Any]) -> dict[str, str]:
+            t = self.targets.get(i["target"])
+            return {"source": t.label if t else i["target"], "tier": t.tier if t else "official"}
+
+        return UNTRUSTED + _j([{**_brief_view(i), **src(i)} for i in items])
 
     def verify_loot(self, item_id: str) -> str:
         item = self._loot(item_id)

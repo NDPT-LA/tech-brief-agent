@@ -2,9 +2,11 @@
 
 **A crew of agents that lifts the day's AI news from official sources and posts it as a daily brief, replayed as a pixel-art heist on a night train.**
 
-Every morning, four scouts work 27 official sources (lab blogs, research blogs, arXiv, Hugging Face Daily Papers, GitHub releases of the frameworks and MCP SDKs). A fence verifies and dedupes what they bring back, and a fixer writes the brief. The site shows the brief on a station board and replays the night's job, event by event, inside a train car.
+Every morning, seven scouts work 85 sources: the labs and model makers, research blogs, arXiv, Hugging Face Daily Papers, GitHub releases of the frameworks and MCP SDKs, computer-vision projects, community signals (Hacker News, Hugging Face trending, respected practitioners' blogs and newsletters) and the tech press. A fence verifies and dedupes what they bring back, and a fixer writes the brief. The site shows the brief on a station board and replays the night's job, event by event, inside a train car.
 
-Topics: LLMs, agents and agent harnesses, RAG, MCP, ML, deep learning, research, inference infra and tooling.
+Every source has a tier. **Official** sources (the maker itself) are ground truth. **Community** and **press** items are leads, taken only when they carry real news or a substantial analysis. When the same story arrives from several places, the fence keeps the most primary source.
+
+Topics: LLMs, agents and agent harnesses, RAG, MCP, ML, deep learning, computer vision and multimodal, research, inference infra and tooling, industry.
 
 ## How it works
 
@@ -37,14 +39,19 @@ Topics: LLMs, agents and agent harnesses, RAG, MCP, ML, deep learning, research,
 
 |   | Role | Beat | Sources |
 | --- | --- | --- | --- |
-| **KITSU** | lab infiltrator | frontier labs | OpenAI, Anthropic, Google DeepMind, Google AI, Meta AI, Mistral, Qwen |
-| **DOC** | paper thief | research | HF Daily Papers, arXiv (RAG, agents), Google Research, Microsoft Research, BAIR |
-| **PATCH** | code pickpocket | models & frameworks | Hugging Face blog, transformers, vLLM, Ollama, PyTorch, LlamaIndex, LangGraph |
-| **GHOST** | netrunner | MCP & harnesses | MCP spec + Python/TS SDKs, Claude Code, Codex CLI, Gemini CLI, GitHub Blog AI |
-| **MOTH** | fence | verification | checks domain + HTTP status, dedupes, drops low-value items |
+| **KITSU** | lab infiltrator | labs and model makers | OpenAI, Anthropic, Google DeepMind, Google AI, Google for Developers, Meta AI, Mistral, Qwen, Apple ML Research, Cohere, Ai2, Stability AI, Together AI |
+| **DOC** | paper thief | research | HF Daily Papers, arXiv (RAG, agents), Google Research, Microsoft Research, BAIR, Amazon Science |
+| **PATCH** | code pickpocket | training, serving, RAG stacks | Hugging Face blog, PyTorch (+ blog), transformers, vLLM, SGLang, Ollama, TRL, PEFT, Unsloth, diffusers, scikit-learn, LlamaIndex, LangGraph, Haystack, DSPy, Qdrant (+ blog), Weaviate, Pinecone |
+| **GHOST** | netrunner | MCP, agents, coding agents | MCP spec, SDKs, registry and blog, OpenAI Agents SDK, Pydantic AI, CrewAI, Claude Code, Codex CLI, Gemini CLI, Cursor, Cline, OpenHands, LangChain blog, GitHub Blog AI, Copilot changelog |
+| **LENS** | optics thief | computer vision | Ultralytics (releases + blog), Roboflow (supervision + blog), torchvision, arXiv cs.CV |
+| **RIOT** | street informant | community *(community tier)* | Hacker News (≥150 points), HF trending models, Simon Willison, Latent Space, Interconnects, Import AI, Sebastian Raschka, Lilian Weng, Andrej Karpathy, Chip Huyen, Eugene Yan, Hamel Husain, Jay Alammar, The Gradient |
+| **WIRE** | wiretapper | industry *(press tier + company blogs)* | TechCrunch AI, The Verge AI, Ars Technica AI, MIT Technology Review, NVIDIA, AWS ML, Microsoft AI, Databricks |
+| **MOTH** | fence | verification | checks domain + HTTP status, dedupes (official > press > community), drops low-value items |
 | **VEGA** | fixer | editor | writes the brief: title, TL;DR, entries, sign-off |
 
-The characters are original pixel designs. Their sprite grids live in [`web/src/sprites.json`](web/src/sprites.json).
+Not included: Reddit (blocks unauthenticated clients, including GitHub's runners), X/Twitter (no open API), and sites without a feed or a parseable index (x.ai, OpenCV, The Batch).
+
+The characters are original pixel designs. Each run also writes [`web/public/data/crew.json`](web/public/data/crew.json): every member with its role, colour and sources, for the site.
 
 ## Run it locally
 
@@ -64,7 +71,7 @@ cd web && npm install && npm run dev
 
 Models and limits are set in [`heist.toml`](heist.toml). Providers use harness's format, so any Anthropic model works, as does any OpenAI-compatible endpoint (Ollama, Gemini, OpenRouter, …). Sources are listed in [`targets.toml`](targets.toml).
 
-By default the crew runs on **Gemini's free tier**: the scouts use `gemini-3.5-flash` and the fence and fixer use `gemini-3.8-flash`. The free tier allows about 20 requests per day per model, so the prompts make each member batch its tool calls (all `case_target` calls in one turn, all `stash_loot` calls in the next), and the fence and fixer get their loot inline in the task. A run takes about 20 requests, so one run a day fits. Each role has a **failover chain** in `[roles]`: when a model's daily quota runs out (429) or the model is not served (403/404), the next model in the chain takes over for the rest of the run, for every crew member ([`failover.py`](src/heist/failover.py)). Add more free models to the chains for more headroom. To use Claude instead, point `[roles]` at the `fast` / `editor` providers, set `parallel = 4` and add `ANTHROPIC_API_KEY`.
+By default the crew runs on **Gemini's free tier**: the scouts use `gemini-3.5-flash` and the fence and fixer use `gemini-3.8-flash`. The free tier allows about 20 requests per day per model, so the prompts make each member batch its tool calls (all `case_target` calls in one turn, all `stash_loot` calls in the next), and the fence and fixer get their loot inline in the task. A run takes about 25 requests (three per scout, five for the fence and fixer). Each role has a **failover chain** in `[roles]`: when a model's daily quota runs out (429) or the model is not served (403/404), the next model in the chain takes over for the rest of the run, for every crew member ([`failover.py`](src/heist/failover.py)). Add more free models to the chains for more headroom. To use Claude instead, point `[roles]` at the `fast` / `editor` providers, set `parallel = 4` and add `ANTHROPIC_API_KEY`.
 
 ## Deploy (GitHub Actions)
 
@@ -76,7 +83,7 @@ By default the crew runs on **Gemini's free tier**: the scouts use `gemini-3.5-f
 
 ```text
 src/heist/
-  sources.py       fetchers + parsers (feed, arxiv, hf_papers, github_releases, html_index), article reader
+  sources.py       fetchers + parsers (feed, arxiv, hf_papers, github_releases, html_index, hn, hf_trending)
   store.py         per-run SQLite (loot + events), seen.json
   mcp_server.py    HeistTools (logic) + heist-mcp server (role-filtered tools)
   crew.py          crew, roles, system prompts

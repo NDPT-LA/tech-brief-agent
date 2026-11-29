@@ -6,8 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Topic = Literal["LLM", "Agents", "RAG", "MCP", "ML", "Deep Learning", "Research", "Infra", "Tooling", "Safety",
-                "Industry"]
+Topic = Literal["LLM", "Agents", "RAG", "MCP", "ML", "Deep Learning", "Vision", "Multimodal", "Research", "Infra",
+                "Tooling", "Safety", "Industry"]
 TOPICS: tuple[str, ...] = Topic.__args__  # type: ignore[attr-defined]
 
 

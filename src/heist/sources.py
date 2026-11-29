@@ -36,8 +36,16 @@ class Target:
     query: str | None = None
     repo: str | None = None
     pattern: str | None = None
+    queries: list[str] | None = None  # hn: search terms, merged
+    min_points: int = 0  # hn: only stories with at least this many points
+    # official: the maker itself (lab, project, standard body)
+    # community: practitioners and aggregators (HN, HF trending, expert blogs and newsletters)
+    # press: tech journalism
+    tier: str = "official"
 
     def allows(self, url: str) -> bool:
+        if "*" in self.domains:  # aggregators link anywhere
+            return True
         host = (urlparse(url).hostname or "").lower()
         return any(host == d or host.endswith("." + d) for d in self.domains)
 
@@ -54,6 +62,9 @@ class Candidate:
 def load_targets(path: str | Path = "targets.toml") -> list[Target]:
     data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     targets = [Target(**t) for t in data.get("target", [])]
+    bad_tier = [t.id for t in targets if t.tier not in ("official", "community", "press")]
+    if bad_tier:
+        raise ValueError(f"tier must be official, community or press: {bad_tier}")
     ids = [t.id for t in targets]
     dup = {i for i in ids if ids.count(i) > 1}
     if dup:
@@ -110,11 +121,13 @@ def _get(url: str, headers: dict[str, str] | None = None) -> httpx.Response:
 
 def parse_feed(text: str | bytes) -> list[Candidate]:
     feed = feedparser.parse(text)
+    base = feed.feed.get("link") or ""
     out = []
     for e in feed.entries:
         link = e.get("link")
         if not link:
             continue
+        link = urljoin(base, link)  # some feeds use relative links
         published = _iso(e.get("published_parsed") or e.get("updated_parsed"))
         summary = e.get("summary") or (e.get("content") or [{}])[0].get("value", "")
         out.append(Candidate(link, clean_text(e.get("title"), 200), published, clean_text(summary, 600)))
@@ -165,6 +178,43 @@ def parse_github_releases(data: list[dict[str, Any]], repo: str) -> list[Candida
     return out
 
 
+def parse_hn(hits: list[dict[str, Any]]) -> list[Candidate]:
+    out = []
+    for h in hits:
+        oid = h.get("objectID")
+        if not oid or not h.get("title"):
+            continue
+        hn = f"https://news.ycombinator.com/item?id={oid}"
+        points, comments = h.get("points") or 0, h.get("num_comments") or 0
+        out.append(Candidate(
+            h.get("url") or hn,
+            clean_text(h["title"], 200),
+            _iso(h.get("created_at")),
+            f"{points} points, {comments} comments on Hacker News ({hn}). " + clean_text(h.get("story_text"), 300),
+            {"points": points, "hn": hn},
+        ))
+    return out
+
+
+def parse_hf_trending(models: list[dict[str, Any]]) -> list[Candidate]:
+    out = []
+    for m in models:
+        mid = m.get("id") or m.get("modelId")
+        if not mid:
+            continue
+        task = m.get("pipeline_tag") or "model"
+        out.append(Candidate(
+            f"https://huggingface.co/{mid}",
+            f"{mid} ({task})",
+            None,  # trending is about now: seen.json keeps a model from being reported twice
+            f"Trending on Hugging Face: score {m.get('trendingScore', '?')}, {m.get('likes', 0)} likes, "
+            f"{m.get('downloads', 0)} downloads, library {m.get('library_name') or '?'}, "
+            f"created {str(m.get('createdAt') or '?')[:10]}. Tags: {', '.join((m.get('tags') or [])[:8])}",
+            {"trending": m.get("trendingScore")},
+        ))
+    return out
+
+
 _ANCHOR = re.compile(r"<a\b[^>]*?href=\"([^\"#?]+)[^\"]*\"[^>]*>(.*?)</a>", re.S | re.I)
 
 
@@ -206,6 +256,18 @@ def fetch(target: Target, max_items: int = 30) -> list[Candidate]:
             headers["Authorization"] = f"Bearer {token}"
         url = f"https://api.github.com/repos/{target.repo}/releases?per_page={min(max_items, 30)}"
         items = parse_github_releases(_get(url, headers).json(), target.repo)
+    elif target.kind == "hn":
+        assert target.queries, f"{target.id}: hn needs queries"
+        since = int(datetime.now(UTC).timestamp()) - 4 * 86400
+        merged: dict[str, Candidate] = {}
+        for q in target.queries:
+            url = ("https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=30&query=" + quote(q)
+                   + f"&numericFilters=points%3E%3D{target.min_points},created_at_i%3E{since}")
+            for c in parse_hn(_get(url).json().get("hits", [])):
+                merged.setdefault(c.url, c)
+        items = sorted(merged.values(), key=lambda c: int(c.extra.get("points") or 0), reverse=True)
+    elif target.kind == "hf_trending":
+        items = parse_hf_trending(_get(f"https://huggingface.co/api/models?sort=trendingScore&limit={max_items}").json())
     elif target.kind == "html_index":
         assert target.url and target.pattern, f"{target.id}: html_index needs url and pattern"
         items = parse_html_index(_get(target.url).text, target.url, target.pattern)

@@ -151,10 +151,12 @@ def run_member(member: CrewMember, s: Settings, run_dir: Path, day: str, ignore_
 
 def loot_listing(store: Store, status: str, targets: list) -> str:
     """The loot a fence or fixer works on, as the untrusted JSON its task carries."""
-    labels = {t.id: t.label for t in targets}
+    by_id = {t.id: t for t in targets}
     keys = ("id", "title", "published", "snippet", "headline", "summary", "topics", "score", "why")
     items = [{**{k: i[k] for k in keys if i.get(k) not in (None, "", [])},
-              "source": labels.get(i["target"], i["target"]), "crew": i["crew"]} for i in store.list(status)]
+              "source": by_id[i["target"]].label if i["target"] in by_id else i["target"],
+              "tier": by_id[i["target"]].tier if i["target"] in by_id else "official",
+              "crew": i["crew"]} for i in store.list(status)]
     for i in items:
         if "snippet" in i:
             i["snippet"] = i["snippet"][:300]
@@ -172,6 +174,17 @@ def _quiet_brief(day: str, s: Settings, store: Store, n_targets: int) -> Brief:
               else "Nothing worth reporting from the official sources in this window."],
         items=[], fixer_note="Hôm nay tàu vắng. Mai quay lại." if vi else "Empty train tonight. Back tomorrow.",
         stats=BriefStats(targets=n_targets, cased=sum(counts.values()), dropped=counts["dropped"]))
+
+
+def export_crew(s: Settings, targets: list) -> Path:
+    """crew.json: who is in the crew and which sources each one works (for the site)."""
+    path = Path(s.site_data_dir) / "crew.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    crew = [{"id": m.id, "name": m.name, "role": m.role, "title": m.title, "beat": m.beat, "color": m.color,
+             "targets": [{"id": t.id, "label": t.label, "kind": t.kind, "tier": t.tier}
+                         for t in targets if t.crew == m.id]} for m in CREW]
+    path.write_text(json.dumps(crew, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return path
 
 
 def export(day: str, s: Settings, store: Store, brief: Brief) -> Path:
@@ -246,6 +259,7 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
     costs = [r.cost_usd for r in results]
     brief.stats.cost_usd = round(sum(c for c in costs if c is not None), 4) if None not in costs else None
     out = export(day, s, store, brief)
+    export_crew(s, targets)
     store.remember(day, unfinished={r.member for r in results if r.stop_reason != "end_turn"})
     failed = [f"{r.member}: {r.error or r.stop_reason}" for r in results if r.stop_reason != "end_turn"]
     if failed:

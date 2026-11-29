@@ -1,0 +1,600 @@
+[
+ {
+  "id": "kitsu",
+  "name": "KITSU",
+  "role": "scout",
+  "title": "lab infiltrator",
+  "beat": "announcements from the AI labs and model makers: new models, APIs, capabilities, pricing, safety work",
+  "color": "#ff4fa3",
+  "targets": [
+   {
+    "id": "openai",
+    "label": "OpenAI",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "anthropic",
+    "label": "Anthropic",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "deepmind",
+    "label": "Google DeepMind",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "google-ai",
+    "label": "Google AI",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "meta-ai",
+    "label": "Meta AI",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "mistral",
+    "label": "Mistral AI",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "qwen",
+    "label": "Qwen",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "apple-ml",
+    "label": "Apple ML Research",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "google-dev",
+    "label": "Google for Developers",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "cohere",
+    "label": "Cohere",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "ai2",
+    "label": "Ai2",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "stability",
+    "label": "Stability AI",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "together",
+    "label": "Together AI",
+    "kind": "html_index",
+    "tier": "official"
+   }
+  ]
+ },
+ {
+  "id": "doc",
+  "name": "DOC",
+  "role": "scout",
+  "title": "paper thief",
+  "beat": "research: papers and research-blog posts on LLMs, RAG, agents, neural network architectures, training and evaluation",
+  "color": "#ffb347",
+  "targets": [
+   {
+    "id": "hf-papers",
+    "label": "HF Daily Papers",
+    "kind": "hf_papers",
+    "tier": "official"
+   },
+   {
+    "id": "arxiv-rag",
+    "label": "arXiv · RAG",
+    "kind": "arxiv",
+    "tier": "official"
+   },
+   {
+    "id": "arxiv-agents",
+    "label": "arXiv · Agents",
+    "kind": "arxiv",
+    "tier": "official"
+   },
+   {
+    "id": "google-research",
+    "label": "Google Research",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "msr",
+    "label": "Microsoft Research",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "bair",
+    "label": "BAIR",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "amazon-science",
+    "label": "Amazon Science",
+    "kind": "feed",
+    "tier": "official"
+   }
+  ]
+ },
+ {
+  "id": "patch",
+  "name": "PATCH",
+  "role": "scout",
+  "title": "code pickpocket",
+  "beat": "open-source models, training and serving: notable releases of transformers, vLLM, SGLang, Ollama, PyTorch, TRL, PEFT, Unsloth, diffusers, scikit-learn, and RAG stacks (LlamaIndex, Haystack, DSPy, vector databases)",
+  "color": "#7dff5a",
+  "targets": [
+   {
+    "id": "hf-blog",
+    "label": "Hugging Face",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "transformers",
+    "label": "transformers",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "vllm",
+    "label": "vLLM",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "ollama",
+    "label": "Ollama",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "pytorch",
+    "label": "PyTorch",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "llamaindex",
+    "label": "LlamaIndex",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "langgraph",
+    "label": "LangGraph",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "sglang",
+    "label": "SGLang",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "trl",
+    "label": "TRL",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "peft",
+    "label": "PEFT",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "unsloth",
+    "label": "Unsloth",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "diffusers",
+    "label": "diffusers",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "sklearn",
+    "label": "scikit-learn",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "haystack",
+    "label": "Haystack",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "dspy",
+    "label": "DSPy",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "qdrant",
+    "label": "Qdrant",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "pytorch-blog",
+    "label": "PyTorch blog",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "qdrant-blog",
+    "label": "Qdrant blog",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "weaviate-blog",
+    "label": "Weaviate blog",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "pinecone-blog",
+    "label": "Pinecone blog",
+    "kind": "html_index",
+    "tier": "official"
+   }
+  ]
+ },
+ {
+  "id": "ghost",
+  "name": "GHOST",
+  "role": "scout",
+  "title": "netrunner",
+  "beat": "the Model Context Protocol (spec, SDKs, registry), agent frameworks and harnesses, coding agents (Claude Code, Codex CLI, Gemini CLI, Cursor, Cline, OpenHands), and how AI tooling is built",
+  "color": "#3ff2ff",
+  "targets": [
+   {
+    "id": "mcp-spec",
+    "label": "MCP spec",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "mcp-python",
+    "label": "MCP Python SDK",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "mcp-ts",
+    "label": "MCP TS SDK",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "claude-code",
+    "label": "Claude Code",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "codex",
+    "label": "Codex CLI",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "gemini-cli",
+    "label": "Gemini CLI",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "github-ai",
+    "label": "GitHub Blog · AI",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "mcp-blog",
+    "label": "MCP blog",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "mcp-registry",
+    "label": "MCP Registry",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "openai-agents",
+    "label": "OpenAI Agents SDK",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "pydantic-ai",
+    "label": "Pydantic AI",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "crewai",
+    "label": "CrewAI",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "openhands",
+    "label": "OpenHands",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "cline",
+    "label": "Cline",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "cursor",
+    "label": "Cursor changelog",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "langchain-blog",
+    "label": "LangChain blog",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "copilot",
+    "label": "GitHub Copilot changelog",
+    "kind": "feed",
+    "tier": "official"
+   }
+  ]
+ },
+ {
+  "id": "lens",
+  "name": "LENS",
+  "role": "scout",
+  "title": "optics thief",
+  "beat": "computer vision and multimodal: detection, segmentation, tracking, vision-language models; Ultralytics YOLO, Roboflow, torchvision, and vision papers",
+  "color": "#c7a3ff",
+  "targets": [
+   {
+    "id": "ultralytics",
+    "label": "Ultralytics",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "ultralytics-blog",
+    "label": "Ultralytics blog",
+    "kind": "html_index",
+    "tier": "official"
+   },
+   {
+    "id": "supervision",
+    "label": "Roboflow supervision",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "roboflow-blog",
+    "label": "Roboflow blog",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "torchvision",
+    "label": "torchvision",
+    "kind": "github_releases",
+    "tier": "official"
+   },
+   {
+    "id": "arxiv-cv",
+    "label": "arXiv · Vision",
+    "kind": "arxiv",
+    "tier": "official"
+   }
+  ]
+ },
+ {
+  "id": "riot",
+  "name": "RIOT",
+  "role": "scout",
+  "title": "street informant",
+  "beat": "what practitioners are talking about: Hacker News front-page AI stories, trending models on Hugging Face, and the essays of respected engineers and researchers",
+  "color": "#ff9d3b",
+  "targets": [
+   {
+    "id": "hn",
+    "label": "Hacker News",
+    "kind": "hn",
+    "tier": "community"
+   },
+   {
+    "id": "hf-trending",
+    "label": "HF trending models",
+    "kind": "hf_trending",
+    "tier": "community"
+   },
+   {
+    "id": "simonw",
+    "label": "Simon Willison",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "latent-space",
+    "label": "Latent Space",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "interconnects",
+    "label": "Interconnects",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "import-ai",
+    "label": "Import AI",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "raschka",
+    "label": "Sebastian Raschka",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "lilianweng",
+    "label": "Lilian Weng",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "karpathy",
+    "label": "Andrej Karpathy",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "chip-huyen",
+    "label": "Chip Huyen",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "eugeneyan",
+    "label": "Eugene Yan",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "hamel",
+    "label": "Hamel Husain",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "alammar",
+    "label": "Jay Alammar",
+    "kind": "feed",
+    "tier": "community"
+   },
+   {
+    "id": "the-gradient",
+    "label": "The Gradient",
+    "kind": "feed",
+    "tier": "community"
+   }
+  ]
+ },
+ {
+  "id": "wire",
+  "name": "WIRE",
+  "role": "scout",
+  "title": "wiretapper",
+  "beat": "the industry and the press: funding, launches, partnerships, regulation and big-tech AI moves, from serious tech journalism and company engineering blogs",
+  "color": "#8ad0ff",
+  "targets": [
+   {
+    "id": "techcrunch",
+    "label": "TechCrunch AI",
+    "kind": "feed",
+    "tier": "press"
+   },
+   {
+    "id": "verge",
+    "label": "The Verge AI",
+    "kind": "feed",
+    "tier": "press"
+   },
+   {
+    "id": "ars",
+    "label": "Ars Technica AI",
+    "kind": "feed",
+    "tier": "press"
+   },
+   {
+    "id": "mit-tr",
+    "label": "MIT Technology Review",
+    "kind": "feed",
+    "tier": "press"
+   },
+   {
+    "id": "nvidia",
+    "label": "NVIDIA blog",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "aws-ml",
+    "label": "AWS ML blog",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "ms-ai",
+    "label": "Microsoft AI blog",
+    "kind": "feed",
+    "tier": "official"
+   },
+   {
+    "id": "databricks",
+    "label": "Databricks blog",
+    "kind": "feed",
+    "tier": "official"
+   }
+  ]
+ },
+ {
+  "id": "moth",
+  "name": "MOTH",
+  "role": "fence",
+  "title": "fence",
+  "beat": "checking every piece of loot: real, from a credible source, not a duplicate, worth an engineer's time",
+  "color": "#9b6bff",
+  "targets": []
+ },
+ {
+  "id": "vega",
+  "name": "VEGA",
+  "role": "fixer",
+  "title": "fixer",
+  "beat": "turning the cleared loot into the daily brief",
+  "color": "#ff3b4f",
+  "targets": []
+ }
+]

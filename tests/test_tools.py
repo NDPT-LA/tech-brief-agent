@@ -20,6 +20,8 @@ TARGETS = [
     Target("lab", "Lab", "kitsu", "feed", ["lab.example"], url="https://lab.example/rss"),
     Target("idx", "Index", "kitsu", "html_index", ["idx.example"], url="https://idx.example/news", pattern="x"),
     Target("repo", "Repo", "patch", "github_releases", ["github.com"], repo="o/r"),
+    Target("nodate", "No dates", "kitsu", "feed", ["nd.example"], url="https://nd.example/rss"),
+    Target("trend", "Trending", "riot", "hf_trending", ["huggingface.co"], tier="community"),
 ]
 
 FEEDS = {
@@ -28,6 +30,8 @@ FEEDS = {
             Candidate("https://evil.example/x", "Off-domain", iso(1))],
     "idx": [Candidate("https://idx.example/news/1", "One"), Candidate("https://idx.example/news/2", "Two")],
     "repo": [Candidate("https://github.com/o/r/releases/tag/v2-rc", "rc", iso(1), extra={"prerelease": True})],
+    "nodate": [Candidate("https://nd.example/a", "A"), Candidate("https://nd.example/b", "B")],
+    "trend": [Candidate("https://huggingface.co/org/m", "org/m (text-generation)")],
 }
 
 
@@ -122,3 +126,9 @@ def test_remember_skips_unjudged_items_of_unfinished_members(store, tmp_path):
     assert "https://lab.example/a" not in Store(tmp_path / "r2", tmp_path / "data").seen
     store.remember("2026-11-29")
     assert "https://lab.example/a" in Store(tmp_path / "r3", tmp_path / "data").seen
+
+
+def test_undated_feed_is_seeded_but_trending_is_reported(store):
+    assert "First visit" in tools(store).case_target("nodate")
+    out = tools(store, "riot").case_target("trend")
+    assert '"tier": "community"' in out and "org/m" in out

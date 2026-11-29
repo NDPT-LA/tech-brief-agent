@@ -1,3 +1,5 @@
+import pytest
+
 from heist.sources import (
     Target,
     parse_article,
@@ -5,6 +7,8 @@ from heist.sources import (
     parse_feed,
     parse_github_releases,
     parse_hf_papers,
+    parse_hf_trending,
+    parse_hn,
     parse_html_index,
 )
 
@@ -82,3 +86,40 @@ def test_target_allows_subdomains_only_of_listed_domains():
     assert t.allows("https://cdn.openai.com/a")
     assert not t.allows("https://notopenai.com/a")
     assert not t.allows("https://openai.com.evil.example/a")
+
+
+def test_parse_feed_resolves_relative_links():
+    feed = """<?xml version="1.0"?><rss version="2.0"><channel><title>B</title><link>https://ai.example.edu/</link>
+<item><title>Post</title><link>/blog/post/</link></item></channel></rss>"""
+    assert parse_feed(feed)[0].url == "https://ai.example.edu/blog/post/"
+
+
+def test_parse_hn_uses_story_url_or_discussion():
+    hits = [
+        {"objectID": "1", "title": "Big model", "url": "https://lab.example/m", "points": 420, "num_comments": 99,
+         "created_at": "2026-11-28T10:00:00Z"},
+        {"objectID": "2", "title": "Ask HN: RAG?", "url": None, "points": 160, "num_comments": 50,
+         "created_at": "2026-11-28T11:00:00Z", "story_text": "<p>How do you chunk?</p>"},
+        {"objectID": "3", "title": None},
+    ]
+    a, b = parse_hn(hits)
+    assert a.url == "https://lab.example/m" and a.extra["points"] == 420
+    assert "420 points, 99 comments" in a.snippet and "news.ycombinator.com/item?id=1" in a.snippet
+    assert b.url == "https://news.ycombinator.com/item?id=2" and "How do you chunk?" in b.snippet
+
+
+def test_parse_hf_trending_has_no_date():
+    [c] = parse_hf_trending([{"id": "org/model-7b", "pipeline_tag": "text-generation", "trendingScore": 800,
+                              "likes": 10, "downloads": 5, "createdAt": "2026-11-20T00:00:00Z"}])
+    assert c.url == "https://huggingface.co/org/model-7b" and c.published is None
+    assert c.title == "org/model-7b (text-generation)" and "score 800" in c.snippet
+
+
+def test_wildcard_domains_and_tier_validation(tmp_path):
+    from heist.sources import load_targets
+
+    assert Target("hn", "HN", "riot", "hn", ["*"]).allows("https://anything.example/x")
+    bad = tmp_path / "t.toml"
+    bad.write_text('[[target]]\nid="x"\nlabel="X"\ncrew="riot"\nkind="hn"\ndomains=["*"]\ntier="rumour"\n')
+    with pytest.raises(ValueError, match="tier"):
+        load_targets(bad)
