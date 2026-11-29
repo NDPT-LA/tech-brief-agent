@@ -4,7 +4,7 @@ import pytest
 
 from heist import failover
 from heist.crew import BY_ID
-from heist.orchestrator import Settings, chain_for, has_key, settings_provider
+from heist.orchestrator import NoKeys, Settings, chain_for, check_keys, has_key, settings_provider
 
 
 def settings(**kw):
@@ -85,3 +85,21 @@ def test_fallback_only_providers_stay_at_the_end():
     s.providers["b"]["fallback_only"] = True
     chains = [chain_for(s, BY_ID[m]) for m in ("kitsu", "doc", "patch")]
     assert chains == [["a", "c", "b"], ["c", "a", "b"], ["a", "c", "b"]]
+
+
+def test_check_keys_names_what_to_set(monkeypatch, tmp_path):
+    s = settings()
+    with pytest.raises(NoKeys, match=r"B_KEY.*GEMINI_API_KEY|GEMINI_API_KEY.*B_KEY"):
+        check_keys(s)
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setenv("B_KEY", "x")
+    check_keys(s)  # every member now has a usable provider
+
+
+def test_run_without_keys_touches_nothing(tmp_path, monkeypatch):
+    from heist.orchestrator import run_heist
+
+    s = settings(runs_dir=str(tmp_path / "runs"), site_data_dir=str(tmp_path / "site"))
+    with pytest.raises(NoKeys):
+        run_heist(s, "2026-11-29")
+    assert not (tmp_path / "runs").exists() and not (tmp_path / "site").exists()

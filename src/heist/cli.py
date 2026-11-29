@@ -38,6 +38,13 @@ def main(argv: list[str] | None = None) -> int:
 
     s = Settings.load(args.config)
     if args.cmd == "run":
+        from heist.orchestrator import NoKeys, check_keys
+
+        try:
+            check_keys(s)
+        except NoKeys as exc:
+            print(f"heist: {exc}", file=sys.stderr)
+            return 2
         if not args.live:
             run_heist(s, args.day, args.ignore_seen)
             return 0

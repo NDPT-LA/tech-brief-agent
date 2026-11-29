@@ -149,6 +149,22 @@ def chain_for(s: Settings, m: CrewMember, usable: Callable[[str], bool] = lambda
     return lead + tail
 
 
+class NoKeys(RuntimeError):
+    pass
+
+
+def check_keys(s: Settings) -> None:
+    """Before anything runs: every crew member needs at least one provider whose API key is set."""
+    usable = {pid for pid, spec in s.providers.items() if has_key(spec)}
+    stuck = {m.id: chain_for(s, m) for m in CREW if not chain_for(s, m, lambda pid: pid in usable)}
+    if stuck:
+        envs = sorted({({**PRESETS.get(spec.get("preset", ""), {}), **spec}).get(
+            "api_key_env", "ANTHROPIC_API_KEY") for pid in {p for c in stuck.values() for p in c}
+            for spec in [s.providers[pid]]})
+        raise NoKeys(f"no API key for {', '.join(sorted(stuck))}: set at least one of {', '.join(envs)} "
+                     "(in .env locally, or as repository secrets in GitHub Actions). Nothing was run.")
+
+
 def settings_provider(s: Settings) -> ProviderFactory:
     for pid, spec in s.providers.items():
         if spec.get("rpm"):
@@ -375,7 +391,9 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
               make_provider: ProviderFactory | None = None,
               on_start: Callable[[Path, str], None] | None = None) -> Brief:
     """Run the night. `on_start(run_dir, day)` is called once the run's store exists (e.g. to serve it live)."""
-    make_provider = make_provider or settings_provider(s)
+    if make_provider is None:
+        check_keys(s)  # fail before touching the run directory or the site's data
+        make_provider = settings_provider(s)
     failover.SPENT.clear()  # quotas are judged afresh each run
     day = day or datetime.now(UTC).date().isoformat()
     run_dir = Path(s.runs_dir) / day
