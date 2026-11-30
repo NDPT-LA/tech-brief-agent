@@ -73,6 +73,14 @@
    "figurine": true,
    "yaw": 0,
    "source": "triposr"
+  },
+  {
+   "id": "noir",
+   "sprite": "sprites/noir.png",
+   "file": "noir.glb",
+   "figurine": true,
+   "yaw": 0,
+   "source": "triposr"
   }
  ]
 }

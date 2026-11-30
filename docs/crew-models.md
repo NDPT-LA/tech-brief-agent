@@ -25,9 +25,11 @@ npm --prefix web run dev   # then look at it: /gallery.html?only=noir (&heading=
 ```
 
 - The free GPU quota covers a few images a day; when it runs out (`ZeroGPU runs limit`), try again the next
-  day. The **crew models** workflow (`.github/workflows/crew-models.yml`, daily, needs the `HF_TOKEN`
+  day. The **crew models** workflow (`.github/workflows/crew-models.yml`, started by hand, needs the `HF_TOKEN`
   repository secret) makes the missing concepts and standees, commits them and redeploys the site. The 3D
   model is made locally so it can be checked before it goes up.
+- Anything held in front of the face is fused into it by TripoSR: keep props at the chest or lower in the brief.
+- Once the TripoSR weights are cached, `HF_HUB_OFFLINE=1` runs it without the network.
 - TripoSR turns the standee into a figure coloured per vertex: soft, toy-like, and it guesses the back.
   `crew_free.py model <id>` swaps in a TRELLIS.2 model (textured, sharper) when the quota allows; look at it
   in the gallery and set `"yaw"` in the manifest if it doesn't face the camera.

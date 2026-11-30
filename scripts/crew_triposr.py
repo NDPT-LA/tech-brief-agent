@@ -4,7 +4,7 @@ Setup, once (Python 3.11; the first run downloads the stabilityai/TripoSR weight
   git clone https://github.com/VAST-AI-Research/TripoSR ~/TripoSR
   uv venv ~/TripoSR/.venv --python 3.11
   uv pip install --python ~/TripoSR/.venv torch omegaconf==2.3.0 einops==0.7.0 transformers==4.35.0 \\
-      huggingface-hub==0.17.3 "trimesh>=4.4" PyMCubes scipy rembg imageio pillow
+      huggingface-hub==0.17.3 "trimesh>=4.4" PyMCubes scipy "rembg[cpu]" imageio pillow
 Run, from the repo root (CPU is enough: about a minute per member):
   ~/TripoSR/.venv/bin/python scripts/crew_triposr.py --triposr ~/TripoSR [ids...]
 
