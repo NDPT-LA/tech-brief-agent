@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from heist.mcp_server import HeistError, HeistTools
+from heist.mcp_server import MAX_SHOWN, HeistError, HeistTools
 from heist.sources import Candidate, Target
 from heist.store import Store, loot_id
 
@@ -133,6 +133,18 @@ def test_undated_feed_is_seeded_but_trending_is_reported(store):
     assert "First visit" in tools(store).case_target("nodate")
     out = tools(store, "riot").case_target("trend")
     assert '"tier": "community"' in out and "org/m" in out
+
+
+def test_items_beyond_the_shown_ones_come_back_next_run(store, tmp_path, monkeypatch):
+    monkeypatch.setitem(FEEDS, "lab", [Candidate(f"https://lab.example/{i}", f"T{i}", iso(1))
+                                       for i in range(MAX_SHOWN + 5)])
+    out = tools(store).case_target("lab")
+    assert "(5 more not shown" in out
+    assert len(store.list("cased")) == MAX_SHOWN
+    store.remember("2026-11-29")  # only what was shown
+    out = tools(Store(tmp_path / "r2", tmp_path / "data")).case_target("lab")
+    assert [i["title"] for i in json.loads(out.split("\n", 1)[1])["new_items"]] == \
+        [f"T{i}" for i in range(MAX_SHOWN, MAX_SHOWN + 5)]
 
 
 def test_only_settled_loot_is_remembered(store, tmp_path):

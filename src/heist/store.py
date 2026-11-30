@@ -247,12 +247,23 @@ class Store:
             return True
         return self.db.execute("SELECT 1 FROM seeded WHERE target=?", (target,)).fetchone() is not None
 
+    def is_known(self, url: str) -> bool:
+        """Cased on an earlier run, or already in this run's loot."""
+        return url in self.seen or \
+            self.db.execute("SELECT 1 FROM loot WHERE id=?", (loot_id(url),)).fetchone() is not None
+
     def case(self, crew: str, target: str, candidates: list[Candidate], *, seed: bool = False,
-             ignore_seen: bool = False) -> list[dict]:
-        """Record candidates the crew has not seen before (this run, or earlier runs unless ignore_seen)."""
-        new = []
+             ignore_seen: bool = False, limit: int | None = None) -> list[dict]:
+        """Record candidates the crew has not seen before (this run, or earlier runs unless ignore_seen).
+
+        At most `limit` are recorded. The rest leave no trace, so they come back on a later run:
+        loot is what a scout was shown, and only that may be remembered as seen.
+        """
+        new: list[dict] = []
         now = time.time()
         for c in candidates:
+            if limit is not None and len(new) >= limit:
+                break
             if c.url in self.seen and not ignore_seen:
                 continue
             lid = loot_id(c.url)
