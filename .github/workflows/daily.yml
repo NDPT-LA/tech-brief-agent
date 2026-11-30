@@ -48,6 +48,7 @@ jobs:
           git add web/public/data data/seen.json
           git diff --cached --quiet && exit 0
           git commit -m "brief: $(TZ=Asia/Ho_Chi_Minh date +%F)"
+          git pull --rebase # main may have moved during the night
           git push
       - uses: actions/upload-artifact@v4
         if: always()

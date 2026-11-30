@@ -24,6 +24,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
+          enable-cache: false # a day with nothing to make installs nothing, and saving an empty cache fails the job
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -45,6 +46,7 @@ jobs:
           git add assets/crew web/public/models web/src/assets
           git diff --cached --quiet && exit 0
           git commit -m "crew models: $(TZ=Asia/Ho_Chi_Minh date +%F)"
+          git pull --rebase # main may have moved meanwhile
           git push
 
   deploy:
