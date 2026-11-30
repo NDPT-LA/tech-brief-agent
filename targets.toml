@@ -590,7 +590,7 @@ id = "import-ai"
 label = "Import AI"
 crew = "riot"
 kind = "feed"
-url = "https://importai.substack.com/feed"
+url = "https://jack-clark.net/feed/" # the same newsletter; Substack answers 403 to GitHub's runners
 domains = ["importai.substack.com", "jack-clark.net"]
 tier = "community"
 
