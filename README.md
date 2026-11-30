@@ -233,7 +233,7 @@ cp .env.example .env             # add the keys you have (all optional; see Mode
 uv run heist targets             # list the sources
 uv run heist case openai         # fetch one source: no model, nothing stored
 uv run heist run                 # the whole night → web/public/data/
-uv run heist run --ignore-seen   # re-report everything in the window (testing)
+uv run heist run --ignore-seen   # re-report everything in the window, e.g. to redo a day that is already out
 
 cd web && npm install && npm run dev
 ```

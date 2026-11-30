@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       ignore_seen:
-        description: "Ignore data/seen.json (re-report everything in the window)"
+        description: "Ignore data/seen.json: re-report everything in the window, e.g. to redo a day that is already out"
         type: boolean
         default: false
 

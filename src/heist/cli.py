@@ -8,10 +8,18 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from harness.dotenv import load_dotenv
+
+
+def published_stories(site_data_dir: str, day: str) -> int:
+    """How many stories the day's brief already has (0: none yet, or a quiet night worth another try)."""
+    path = Path(site_data_dir) / "briefs" / f"{day}.json"
+    return len(json.loads(path.read_text(encoding="utf-8"))["items"]) if path.exists() else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -20,7 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="run tonight's job and publish the brief")
     r.add_argument("--day", help="date of the brief (default: today, UTC)")
     r.add_argument("--config", default="heist.toml")
-    r.add_argument("--ignore-seen", action="store_true", help="ignore data/seen.json (testing)")
+    r.add_argument("--ignore-seen", action="store_true",
+                   help="report again what data/seen.json holds, e.g. to redo a day")
     r.add_argument("--live", action="store_true",
                    help="stream the night to the site as it happens (open the site with `npm run dev` in web/)")
     r.add_argument("--live-port", type=int, default=8787)
@@ -45,8 +54,14 @@ def main(argv: list[str] | None = None) -> int:
         except NoKeys as exc:
             print(f"heist: {exc}", file=sys.stderr)
             return 2
+        day = args.day or datetime.now(UTC).date().isoformat()
+        stories = published_stories(s.site_data_dir, day)
+        if stories and not args.ignore_seen:
+            # its stories are in seen.json now: another night would replace them with the leftovers
+            print(f"heist: the brief of {day} is out ({stories} stories); --ignore-seen redoes the whole night")
+            return 0
         if not args.live:
-            run_heist(s, args.day, args.ignore_seen)
+            run_heist(s, day, args.ignore_seen)
             return 0
         import time
 
@@ -60,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
                   flush=True)
 
         try:
-            run_heist(s, args.day, args.ignore_seen, on_start=serve)
+            run_heist(s, day, args.ignore_seen, on_start=serve)
         finally:
             if servers:
                 servers[0].finish()
