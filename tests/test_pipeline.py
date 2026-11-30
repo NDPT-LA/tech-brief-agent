@@ -178,14 +178,15 @@ def test_a_night_with_messages_follow_ups_and_an_audit(tmp_path, site):
                  done("approved")],
         # pass 1 (no targets), then round 2: reads its inbox and answers VEGA
         "doc": [done("no targets"),
-                resp("tool_use", read_inbox(1, "doc"), post(2, "doc", "vega", "No paper yet; only the blog post.")),
+                resp("tool_use", read_inbox(1, "doc"), post(2, "doc", "vega", "No paper yet; only the blog post."),
+                     post(3, "doc", "vega", "No code either.")),  # two messages wait in VEGA's inbox
                 done("answered")],
     }
     brief, clients = run_scripted(s, scripts)
 
     assert brief.title == "M-9 lên sàn" and [i.summary for i in brief.items] == ["Context 2M."]
     assert brief.audit.status == "approved" and brief.audit.version == 2
-    assert (brief.stats.rounds, brief.stats.drafts, brief.stats.messages) == (2, 2, 2)
+    assert (brief.stats.rounds, brief.stats.drafts, brief.stats.messages) == (2, 2, 3)
 
     def tools_of(member, n=0):
         return sorted(t["name"] for t in clients[member].requests[n]["tools"])
@@ -202,7 +203,7 @@ def test_a_night_with_messages_follow_ups_and_an_audit(tmp_path, site):
     # the conversation is in the replay
     events = json.loads((tmp_path / "site" / "heists" / "2026-11-29.json").read_text())
     msgs = [(e["crew"], e["to"]) for e in events if e["action"] == "message"]
-    assert msgs == [("vega", "doc"), ("doc", "vega")]
+    assert msgs == [("vega", "doc"), ("doc", "vega"), ("doc", "vega")]
     actions = [(e["crew"], e["action"]) for e in events]
     for expected in [("kitsu", "grab"), ("moth", "clear"), ("vega", "draft"), ("noir", "flag"), ("noir", "approve"),
                      ("vega", "publish")]:
@@ -249,3 +250,45 @@ def test_ignore_seen_reports_again_but_keeps_the_memory(tmp_path, site):
     assert [i.url for i in brief.items] == [f"{site}/news/m9"]  # reported again
     after = json.loads(seen.read_text())
     assert old.items() <= after["urls"].items() and after["seeded_targets"] == ["idx"]
+
+
+def test_the_fence_is_not_woken_again_for_loot_it_left_undecided(tmp_path, site):
+    s = settings(tmp_path, site, messaging=False)
+    m9, customer = loot_id(f"{site}/news/m9"), loot_id(f"{site}/news/customer")
+
+    def stash(n, lid):
+        return tool_use(n, "stash_loot", {"item_id": lid, "headline": "h", "summary": "s", "topics": ["LLM"],
+                                          "score": 4, "why": "w"})
+
+    scripts = {
+        "kitsu": [resp("tool_use", tool_use(1, "case_target", {"target_id": "lab"})),
+                  resp("tool_use", stash(2, m9), stash(3, customer)), done("stashed 2")],
+        "moth": [resp("tool_use", tool_use(1, "clear_loot", {"item_id": m9})), done("cleared 1")],  # and no word on the other
+        "vega": [resp("tool_use", tool_use(1, "publish_brief", {"title": "M-9", "tldr": ["M-9"],
+                                                                "entries": [entry(m9, "Context 2M.")]})),
+                 done("draft v1")],
+        "noir": [resp("tool_use", tool_use(1, "approve_draft", {"note": "ok"})), done("approved")],
+    }
+    brief, clients = run_scripted(s, scripts)
+    assert brief.stats.rounds == 1 and [i.url for i in brief.items] == [f"{site}/news/m9"]
+    assert "room for 18 more" in str(clients["moth"].requests[0]["messages"][0])
+    # undecided is not settled: it comes back tomorrow
+    assert set(json.loads((tmp_path / "data" / "seen.json").read_text())["urls"]) == {f"{site}/news/m9"}
+
+
+@needs_build_mcp
+def test_an_unreadable_inbox_does_not_sink_the_night(tmp_path, site, monkeypatch, capsys):
+    from heist.comms import Comms
+
+    def broken(self, member_id, after=0):
+        raise ValueError("not JSON")
+
+    monkeypatch.setattr(Comms, "read", broken)
+    m9, scripts = scout_and_fence(site)
+    scripts["vega"] = [resp("tool_use", tool_use(1, "publish_brief", {"title": "M-9", "tldr": ["M-9"],
+                                                                      "entries": [entry(m9, "Context 2M.")]})),
+                       done("draft v1")]
+    scripts["noir"] = [resp("tool_use", tool_use(1, "approve_draft", {"note": "ok"})), done("approved")]
+    brief, _ = run_scripted(settings(tmp_path, site, messaging=True), scripts)
+    assert brief.audit.status == "approved" and len(brief.items) == 1
+    assert "could not read inbox-vega: ValueError: not JSON" in capsys.readouterr().out

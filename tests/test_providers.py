@@ -103,3 +103,10 @@ def test_run_without_keys_touches_nothing(tmp_path, monkeypatch):
     with pytest.raises(NoKeys):
         run_heist(s, "2026-11-29")
     assert not (tmp_path / "runs").exists() and not (tmp_path / "site").exists()
+
+
+def test_only_gemini_providers_sign_foreign_tool_calls(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setenv("B_KEY", "x")
+    [b, a] = settings_provider(settings())(BY_ID["noir"]).providers
+    assert (a.id, a.render.__name__) == ("a", "signed") and (b.id, b.render.__name__) == ("b", "render")

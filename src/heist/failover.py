@@ -7,7 +7,10 @@ spent for the rest of the run (for every crew member: the set is shared) and
 retries the same request on the next one. A per-minute 429 just waits.
 
 Its `id` is always the provider that answered, so harness keeps provider-only
-data (e.g. Gemini thought signatures) with the model that produced it.
+data (e.g. Gemini thought signatures) with the model that produced it. A model
+that answered keeps the conversation: going back to an earlier one would send it
+tool calls it did not make. When a switch does happen mid-conversation, Gemini
+needs a stand-in for the signatures it cannot have (`sign_foreign_calls`).
 """
 
 from __future__ import annotations
@@ -41,6 +44,34 @@ class AllSpent(RuntimeError):
     pass
 
 
+# Gemini 3 refuses (400) a tool call in the history without a thought signature. harness replays signatures only
+# to the model that made them, so calls made by another model get the value Google documents for such histories:
+# https://docs.cloud.google.com/vertex-ai/generative-ai/docs/thought-signatures
+STAND_IN = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
+def sign_foreign_calls(provider: Any) -> Any:
+    """Make a Gemini provider (harness's OpenAI-compatible one) accept tool calls another model made."""
+    render = provider.render
+
+    def signed(system: str, transcript: list) -> list[dict[str, Any]]:
+        messages = render(system, transcript)
+        for msg in messages:
+            calls = msg.get("tool_calls") or []
+            if calls and not any(c.get("extra_content") for c in calls):
+                calls[0]["extra_content"] = STAND_IN  # of parallel calls, only the first one carries a signature
+        return messages
+
+    provider.render = signed
+    return provider
+
+
+def _foreign(provider: Any, transcript: list) -> bool:
+    """Whether the conversation holds tool calls that another model made."""
+    return any(getattr(m, "tool_calls", None) and getattr(m, "raw_provider", None) not in (None, provider.id)
+               for m in transcript)
+
+
 def _status(exc: BaseException) -> int | None:
     s = getattr(exc, "status_code", None)
     return s if isinstance(s, int) else None
@@ -71,19 +102,22 @@ def classify(exc: BaseException) -> str:
 
 class Failover:
     def __init__(self, providers: list[Any], *, on_switch: Callable[[str, str, str], None] | None = None,
-                 minute_waits: int = 3, wait_s: float = 20.0, sleep: Callable[[float], None] = time.sleep):
+                 minute_waits: int = 3, overload_waits: int = 2, wait_s: float = 20.0,
+                 sleep: Callable[[float], None] = time.sleep):
         if not providers:
             raise ValueError("Failover needs at least one provider")
         self.providers = providers
         self.on_switch = on_switch
         self.minute_waits = minute_waits
+        self.overload_waits = overload_waits  # times to wait when every model left is overloaded
         self.wait_s = wait_s
         self._sleep = sleep
         self._answered: Any = None  # the provider that answered the last request
 
     def _pick(self, skip: set[str] = frozenset()) -> Any:  # type: ignore[assignment]
+        a = self._answered  # it has the conversation: stay with it
         with _lock:
-            for p in self.providers:
+            for p in ([a] if a is not None else []) + self.providers:
                 if p.id not in SPENT and p.id not in skip:
                     return p
         raise AllSpent("every model in the chain is out of quota or unavailable: "
@@ -108,13 +142,20 @@ class Failover:
         return min(p.clearance for p in self.providers)
 
     def complete(self, system: str, tools: list, transcript: list, on_delta: Any = None) -> Any:
-        waits = 0
+        waits = overloads = 0
         skip: set[str] = set()  # providers that failed this request only (overloaded, a malformed tool call)
+        overloaded: set[str] = set()  # those of them worth another try in a while
         last: Exception | None = None
         while True:
             try:
                 p = self._pick(skip)
             except AllSpent as spent:
+                if overloaded and overloads < self.overload_waits:
+                    overloads += 1
+                    self._sleep(self.wait_s * overloads)
+                    skip -= overloaded
+                    overloaded.clear()
+                    continue
                 if last is not None:
                     raise AllSpent(f"{spent}; last error: {type(last).__name__}: {str(last)[:200]}") from last
                 raise
@@ -125,6 +166,8 @@ class Failover:
                 return turn
             except Exception as exc:
                 kind = classify(exc)
+                if kind == "other" and _status(exc) == 400 and _foreign(p, transcript):
+                    kind = "flaky"  # it may not take another model's tool calls; whoever made them will
                 if kind == "minute" and waits < self.minute_waits:
                     waits += 1
                     self._sleep(self.wait_s * waits)
@@ -134,6 +177,8 @@ class Failover:
                 last, waits = exc, 0
                 if kind == "flaky":
                     skip.add(p.id)
+                    if _status(exc) != 400:
+                        overloaded.add(p.id)
                 else:
                     with _lock:
                         SPENT.add(p.id)
@@ -149,6 +194,6 @@ class Failover:
         return self.current.count_tokens(system, tools, transcript)
 
     def __getattr__(self, name: str) -> Any:  # prices, context_window, quality, ...
-        if name.startswith("_") or name in ("providers", "on_switch", "minute_waits", "wait_s"):
+        if name.startswith("_") or name in ("providers", "on_switch", "minute_waits", "overload_waits", "wait_s"):
             raise AttributeError(name)
         return getattr(self.current, name)

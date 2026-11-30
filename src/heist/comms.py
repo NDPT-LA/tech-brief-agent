@@ -108,17 +108,20 @@ class Comms:
 
 
 def parse_messages(content: str) -> list[dict[str, Any]]:
-    """read_messages comes back as JSON: one list, or one message per line, or {"result": [...]}."""
+    """read_messages comes back as JSON: a list, {"result": [...]}, or one object per message, one after
+    the other and each over several lines (MCP sends a list as one text block per element)."""
     content = content.strip()
     if not content or content == "(no content)":
         return []
-    try:
-        data = json.loads(content)
-    except json.JSONDecodeError:
-        data = [json.loads(line) for line in content.splitlines() if line.strip().startswith("{")]
-    if isinstance(data, dict):
-        data = data.get("result", [data])
-    return [m for m in data if isinstance(m, dict)]
+    decoder, pos, out = json.JSONDecoder(), 0, []
+    while pos < len(content):
+        data, pos = decoder.raw_decode(content, pos)
+        while pos < len(content) and content[pos].isspace():
+            pos += 1
+        if isinstance(data, dict):
+            data = data.get("result", [data])
+        out += [m for m in data if isinstance(m, dict)] if isinstance(data, list) else []
+    return out
 
 
 if __name__ == "__main__":  # smoke test: python -m heist.comms

@@ -126,8 +126,8 @@ How to work (aim for 3 turns). The stashed loot is listed in your task.
    - mark_duplicate for the same news from several sources (a lab post and its GitHub release, a paper on \
 HF Papers and arXiv, a launch covered by the press and on Hacker News), keeping the most primary source: \
 official over press over community, unless the primary one says much less;
-   - clear_loot for the rest, at most {max_clear} items in the whole night: the highest-value ones. \
-Drop the others with a reason.
+   - clear_loot for the rest, the highest-value ones first, at most as many as your task has room for \
+(clear_loot refuses more). Drop the others with a reason.
 3. Then reply with one line: how many you cleared and dropped. No more tool calls.
 """
 
@@ -187,7 +187,7 @@ def system_prompt(member: CrewMember, *, language: str, max_items: int, max_stas
     if member.role == "scout":
         body = _SCOUT.format(max_stash=max_stash, max_reads=max_reads, max_searches=max_searches)
     elif member.role == "fence":
-        body = _FENCE.format(max_clear=max_clear(max_items))
+        body = _FENCE
     elif member.role == "fixer":
         body = _FIXER.format(max_items=max_items, topics=", ".join(TOPICS), max_dispatch=max_dispatch)
     else:
@@ -206,7 +206,7 @@ def _mail(member: CrewMember, mail: int, after: int) -> str:
 
 
 def task(member: CrewMember, *, targets: list[dict[str, str]] | None = None, loot: str = "", mail: int = 0,
-         after: int = 0, draft: str = "", findings: str = "", first_pass: bool = True) -> str:
+         after: int = 0, draft: str = "", findings: str = "", first_pass: bool = True, room: int = 0) -> str:
     """This activation's job, with what it needs inline (saves listing turns)."""
     if member.role == "scout":
         if first_pass:
@@ -215,8 +215,8 @@ def task(member: CrewMember, *, targets: list[dict[str, str]] | None = None, loo
                     f"Your targets:\n{lines or '(none)'}")
         return "Follow-up: a teammate wrote to you." + _mail(member, mail, after)
     if member.role == "fence":
-        return ("Loot is waiting. Verify, dedupe and clear it.\n\nStashed loot:\n" + (loot or "(none)")
-                + _mail(member, mail, after))
+        return (f"Loot is waiting. Verify, dedupe and clear it: there is room for {room} more cleared item(s).\n\n"
+                "Stashed loot:\n" + (loot or "(none)") + _mail(member, mail, after))
     if member.role == "fixer":
         head = ("The loot is cleared. Write today's brief and publish the first draft." if not draft else
                 "Revise the brief: publish a new draft version that answers everything below.")

@@ -131,6 +131,11 @@ def has_key(spec: dict[str, Any]) -> bool:
     return True  # local servers (ollama, vllm, ...) carry a placeholder key
 
 
+def is_gemini(spec: dict[str, Any]) -> bool:
+    full = {**PRESETS.get(spec.get("preset", ""), {}), **spec}
+    return "generativelanguage.googleapis.com" in str(full.get("base_url", ""))
+
+
 def chain_for(s: Settings, m: CrewMember, usable: Callable[[str], bool] = lambda _pid: True) -> list[str]:
     """The member's provider chain: its own, or its role's rotated so that peers start on different providers.
     `usable` filters before rotating, so peers spread over the providers that are actually available."""
@@ -176,6 +181,9 @@ def settings_provider(s: Settings) -> ProviderFactory:
             raise RuntimeError(f"no provider for {m.id} has an API key set (chain: {chain_for(s, m)})")
         providers = [build_provider(pid, {k: v for k, v in s.providers[pid].items() if k not in OUR_KEYS})
                      for pid in ids]
+        for pid, provider in zip(ids, providers, strict=True):
+            if is_gemini(s.providers[pid]):
+                failover.sign_foreign_calls(provider)
 
         def switched(old: str, new: str, why: str) -> None:
             log(m.id, f"{old} is out ({why}); switching to {new}")
@@ -188,7 +196,7 @@ def settings_provider(s: Settings) -> ProviderFactory:
 # -- one activation ------------------------------------------------------------------------------
 
 def _server_env(member: CrewMember, run_dir: Path, s: Settings, day: str, ignore_seen: bool,
-                token: str) -> dict[str, str]:
+                token: str, clear_limit: int) -> dict[str, str]:
     env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "SSL_CERT_FILE", "GITHUB_TOKEN", "GH_TOKEN")
            if k in os.environ}
     env.update(HEIST_CREW=member.id, HEIST_RUN_DIR=str(run_dir.resolve()),
@@ -196,7 +204,7 @@ def _server_env(member: CrewMember, run_dir: Path, s: Settings, day: str, ignore
                HEIST_SINCE_HOURS=str(s.since_hours), HEIST_LANGUAGE=s.language, HEIST_DAY=day,
                HEIST_IGNORE_SEEN="1" if ignore_seen else "0", HEIST_TOKEN=token,
                HEIST_MAX_STASH=str(s.max_stash_per_scout), HEIST_MAX_READS=str(s.max_reads_per_scout),
-               HEIST_MAX_CLEAR=str(max_clear(s.max_items)), HEIST_MAX_ITEMS=str(s.max_items),
+               HEIST_MAX_CLEAR=str(clear_limit), HEIST_MAX_ITEMS=str(s.max_items),
                HEIST_MAX_SEARCHES=str(s.max_searches), HEIST_MAX_DRAFTS=str(s.max_drafts))
     return env
 
@@ -207,6 +215,7 @@ class Activation:
     job: str
     kind: str
     token: str
+    clear_limit: int = 0  # cleared loot the run may hold by the end of it (the fence)
 
 
 def run_member(a: Activation, s: Settings, run_dir: Path, day: str, ignore_seen: bool,
@@ -216,7 +225,8 @@ def run_member(a: Activation, s: Settings, run_dir: Path, day: str, ignore_seen:
     budget: Budget | None = None
     try:
         mgr.connect(MCPServerConfig(name="heist", command=sys.executable, args=["-m", "heist.mcp_server"],
-                                    env=_server_env(member, run_dir, s, day, ignore_seen, a.token), timeout=120))
+                                    env=_server_env(member, run_dir, s, day, ignore_seen, a.token, a.clear_limit),
+                                    timeout=120))
         allowed = {f"mcp__heist__{t}" for t in member.tools}
         peers: list[CrewMember] = []
         if comms:
@@ -270,14 +280,14 @@ def run_member(a: Activation, s: Settings, run_dir: Path, day: str, ignore_seen:
 
 # -- what the fence, fixer and auditor are shown ---------------------------------------------------
 
-def loot_listing(store: Store, status: str, targets: list) -> str:
-    """Loot as the untrusted JSON a task carries."""
+def loot_listing(store: Store, status: str, targets: list, only: set[str] | None = None) -> str:
+    """Loot as the untrusted JSON a task carries (`only`: just these ids)."""
     by_id = {t.id: t for t in targets} | {t.id: t for t in SEARCH_TARGETS.values()}
     keys = ("id", "title", "published", "snippet", "headline", "summary", "topics", "score", "why")
     items = [{**{k: i[k] for k in keys if i.get(k) not in (None, "", [])},
               "source": by_id[i["target"]].label if i["target"] in by_id else i["target"],
               "tier": by_id[i["target"]].tier if i["target"] in by_id else "official",
-              "crew": i["crew"]} for i in store.list(status)]
+              "crew": i["crew"]} for i in store.list(status) if only is None or i["id"] in only]
     for i in items:
         if "snippet" in i:
             i["snippet"] = i["snippet"][:300]
@@ -411,6 +421,8 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
     results: list[MemberResult] = []
     spent: dict[str, int] = defaultdict(int)  # tokens per member over the night (budgets are per night)
     messages_logged: dict[str, int] = defaultdict(int)
+    inbox_problems: list[str] = []
+    judged: set[str] = set()  # loot a finished fence activation was shown; what it left undecided waits for tomorrow
     comms: Comms | None = None
     if s.messaging:
         try:
@@ -420,21 +432,32 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
             log("job", f"messaging off: {exc}")
             comms = None
 
+    def inbox_after(m: CrewMember, position: int) -> list[dict[str, Any]]:
+        """New mail. An inbox that cannot be read is an empty one: it must not sink the night."""
+        try:
+            return comms.read(m.id, position) if comms else []
+        except Exception as exc:
+            problem = f"inbox-{m.id}: {type(exc).__name__}: {exc}"
+            if problem not in inbox_problems:
+                inbox_problems.append(problem)
+                log("job", f"could not read {problem}")
+            return []
+
     def unread(m: CrewMember) -> list[dict[str, Any]]:
-        return comms.unread(m.id) if comms else []
+        return inbox_after(m, comms.cursor[m.id]) if comms else []
 
     def log_messages() -> int:
         """Copy new messages into the event log (the site replays them)."""
         n = 0
         for m in CREW if comms else ():
-            for msg in comms.read(m.id, messages_logged[m.id]):
+            for msg in inbox_after(m, messages_logged[m.id]):
                 store.event(msg.get("sender", "?"), "message", to=m.id, text=str(msg.get("text", ""))[:200])
                 messages_logged[m.id] = msg["position"]
                 n += 1
         return n
 
-    def activate(m: CrewMember, kind: str, job: str) -> Activation:
-        return Activation(m, job, kind, auth.issue(run_key, run_dir.name, m.id, m.role))
+    def activate(m: CrewMember, kind: str, job: str, clear_limit: int = 0) -> Activation:
+        return Activation(m, job, kind, auth.issue(run_key, run_dir.name, m.id, m.role), clear_limit)
 
     def with_mail(m: CrewMember) -> tuple[int, int]:
         """(new messages, the position to read after); marks them as shown to the member."""
@@ -488,10 +511,16 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
                 log("job", f"round {rnd}: {len(mail_scouts)} scout(s) have mail")
                 phase(mail_scouts)
                 acted = True
-            if store.list("stashed") or unread(fence):
+            waiting = {i["id"] for i in store.list("stashed")} - judged
+            if waiting or unread(fence):
                 n, after = with_mail(fence)
-                phase([activate(fence, "fence", task(fence, loot=loot_listing(store, "stashed", targets),
-                                                     mail=n, after=after))])
+                # once there is a draft, what comes in are its follow-ups: they get room of their own
+                limit = max_clear(s.max_items) + (s.max_dispatch if store.latest_draft() else 0)
+                room = max(0, limit - len(store.list("cleared")))
+                phase([activate(fence, "fence", task(fence, loot=loot_listing(store, "stashed", targets, waiting),
+                                                     mail=n, after=after, room=room), limit)])
+                if results[-1].stop_reason == "end_turn":
+                    judged |= waiting
                 acted = True
             if fixer_needed():
                 n, after = with_mail(fixer)
@@ -521,10 +550,11 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
         unfinished = {r.member for r in results if r.stop_reason != "end_turn"}
         store.remember(day, unfinished=unfinished, published=bool(brief.items))
         failed = [f"{r.member}/{r.kind}: {r.error or r.stop_reason}" for r in results if r.stop_reason != "end_turn"]
+        failed += inbox_problems
         if failed:
-            log("job", "activations that did not finish: " + "; ".join(failed))
+            log("job", "did not finish: " + "; ".join(failed))
             if os.environ.get("GITHUB_ACTIONS"):  # a visible warning on the run, which still commits what it got
-                print(f"::warning title=heist::{len(failed)} activation(s) did not finish: " + "; ".join(failed)[:900])
+                print(f"::warning title=heist::{len(failed)} thing(s) did not finish: " + "; ".join(failed)[:900])
         summary = {"day": day, "brief": str(out), "rounds": rounds, "audit": brief.audit.model_dump(),
                    "members": [r.__dict__ for r in results]}
         (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")

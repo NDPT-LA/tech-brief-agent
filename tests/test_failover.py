@@ -1,7 +1,9 @@
 import pytest
+from harness.providers.openai_compat import OpenAICompatProvider, OpenAIConfig
+from harness.transcript import AssistantMessage, ToolCall, ToolResult, ToolResultsMessage, UserMessage
 
 from heist import failover
-from heist.failover import AllSpent, Failover, classify
+from heist.failover import AllSpent, Failover, classify, sign_foreign_calls
 
 
 class QuotaError(Exception):
@@ -18,6 +20,18 @@ class Overloaded(Exception):
 
 class BadToolCall(Exception):
     status_code = 400
+
+
+class BadRequest(Exception):
+    status_code = 400
+
+
+def calls_by(provider_id, extra=None):
+    """A conversation in which a model made a tool call and got its result."""
+    return [UserMessage("go"),
+            AssistantMessage("", [ToolCall("c1", "look", {"q": 1}, extra=extra), ToolCall("c2", "look", {"q": 2})],
+                             raw_provider=provider_id),
+            ToolResultsMessage([ToolResult("c1", "seen"), ToolResult("c2", "seen")])]
 
 
 class Fake:
@@ -122,6 +136,46 @@ def test_flaky_errors_skip_a_provider_for_one_request_only():
 def test_malformed_tool_call_moves_on_and_all_failing_raises_the_last_error():
     assert classify(BadToolCall("Failed to parse tool call arguments as JSON")) == "flaky"
     assert classify(BadToolCall("messages: field required")) == "other"
-    f = Failover([Fake("a", BadToolCall("tool call parse")), Fake("b", Overloaded("503"))])
+    f = Failover([Fake("a", BadToolCall("tool call parse")), Fake("b", Overloaded("503"))], overload_waits=0)
     with pytest.raises(AllSpent, match="last error: Overloaded"):
         f.complete("s", [], [])
+
+
+def test_the_model_that_answered_keeps_the_conversation():
+    a = Fake("a", Overloaded("503"))
+    b = Fake("b", "b-1", "b-2")
+    f = Failover([a, b])
+    assert [f.complete("s", [], []), f.complete("s", [], calls_by("b"))] == ["b-1", "b-2"]
+    assert a.calls == 1  # it recovered, but the conversation is b's now
+
+
+def test_when_every_model_left_is_overloaded_it_waits_and_tries_them_again():
+    slept = []
+    a = Fake("a", BadToolCall("tool call parse"))
+    b = Fake("b", Overloaded("503"), Overloaded("503"), "b-at-last")
+    f = Failover([a, b], sleep=slept.append, wait_s=1)
+    assert f.complete("s", [], []) == "b-at-last" and slept == [1, 2]
+    assert a.calls == 1  # a malformed call is not something to wait out
+
+
+def test_a_400_on_another_models_tool_calls_goes_back_to_whoever_made_them():
+    slept = []
+    a = Fake("a", Overloaded("503"), "a-again")  # it has the conversation, and is overloaded for a moment
+    b = Fake("b", BadRequest("Error code: 400"))  # it refuses a's tool calls
+    f = Failover([a, b], sleep=slept.append, wait_s=1)
+    assert f.complete("s", [], calls_by("a")) == "a-again" and slept == [1]
+    with pytest.raises(BadRequest):  # on its own conversation a 400 is a real error
+        Failover([Fake("b", BadRequest("Error code: 400")), Fake("a", "never")]).complete("s", [], calls_by("b"))
+
+
+def test_gemini_gets_a_stand_in_signature_for_calls_it_did_not_make():
+    def sent(transcript):
+        p = sign_foreign_calls(OpenAICompatProvider(None, OpenAIConfig("gemini-x"), id="g2"))
+        [msg] = [m for m in p.request("s", [], transcript)["messages"] if m.get("tool_calls")]
+        return [c.get("extra_content") for c in msg["tool_calls"]]
+
+    real = {"extra_content": {"google": {"thought_signature": "real"}}}
+    stand_in = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+    assert sent(calls_by("g1", real)) == [stand_in, None]  # another Gemini's signature is not replayed
+    assert sent(calls_by("groq")) == [stand_in, None]
+    assert sent(calls_by("g2", real)) == [real["extra_content"], None]  # its own is, verbatim
