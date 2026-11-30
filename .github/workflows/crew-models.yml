@@ -1,12 +1,11 @@
 name: crew models
 
-# The crew's concept art, a little every day: Hugging Face's free GPU quota covers a few images a day. Each new
-# concept (FLUX.1-schnell) goes on the site as a paper standee; its 3D model is made locally with
-# scripts/crew_triposr.py (TripoSR on the CPU) and committed after a look. See docs/crew-models.md.
+# Missing concept art for the crew. The crew is complete, so this runs only when started by hand: after adding a
+# member, or deleting a concept to redo it. Hugging Face's free GPU quota covers a few images a day. Each new concept
+# (FLUX.1-schnell) goes on the site as a paper standee; its 3D model is made locally with scripts/crew_triposr.py
+# (TripoSR on the CPU) and committed after a look. See docs/crew-models.md.
 
 on:
-  schedule:
-    - cron: "0 12 * * *" # 19:00 in Vietnam, away from the morning heist
   workflow_dispatch:
 
 concurrency:
@@ -20,15 +19,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: "3.11"
           enable-cache: false # a day with nothing to make installs nothing, and saving an empty cache fails the job
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/cache@v4 # rembg's cut-out model, 180 MB
+      - uses: actions/cache@v6 # rembg's cut-out model, 180 MB
         with:
           path: ~/.rembg
           key: rembg-isnet-general-use

@@ -24,7 +24,7 @@ write it up and audit it. The result is a daily brief, which the site replays as
 
 ## Overview
 
-Every morning at 06:00 (UTC+7), a GitHub Actions job wakes a crew of ten LLM agents:
+Every morning (scheduled for 05:17 UTC+7), a GitHub Actions job wakes a crew of ten LLM agents:
 
 1. **Seven scouts** work their beats in parallel: the labs and model makers, research, the training and serving
    stacks, MCP and agents, computer vision, the community and the tech press.
@@ -64,7 +64,7 @@ research, inference infrastructure and tooling, industry. The site is in Vietnam
 ## How it works
 
 ```text
-                     cron 06:00 (UTC+7) · GitHub Actions · heist run
+                     cron 05:17 (UTC+7) · GitHub Actions · heist run
                                        │
   pass 1   KITSU DOC PATCH GHOST LENS RIOT WIRE      7 scouts in parallel, each on its own provider chain
              │ case_target · read_article · stash_loot          (fetchers are plain code: no LLM)
@@ -99,7 +99,7 @@ research, inference infrastructure and tooling, industry. The site is in Vietnam
 
 ## The crew
 
-<img src="docs/images/crew.webp" alt="The crew as 3D vinyl figurines: KITSU, DOC, PATCH, GHOST, LENS, RIOT, WIRE, MOTH and VEGA" width="100%">
+<img src="docs/images/crew.webp" alt="The crew as 3D vinyl figurines: KITSU, DOC, PATCH, GHOST, LENS, RIOT, WIRE, MOTH, VEGA and NOIR" width="100%">
 
 | Member | Role | Beat | Sources |
 | --- | --- | --- | --- |
@@ -141,6 +141,8 @@ Each role has a **chain of providers** in [`heist.toml`](heist.toml):
 - When a provider has no quota left (429), isn't available to your key (401/403/404) or can't take a request
   (413), the next one in the chain takes over for the rest of the night
   ([`failover.py`](src/heist/failover.py)).
+- An overloaded provider (5xx) is skipped for that request only. Whoever answered keeps the conversation; if every
+  model left is overloaded, the member waits and tries again.
 - The auditor starts on a different model than the fixer, so its check is a second opinion.
 - `[budget]` caps each member's tokens for the night.
 
@@ -265,10 +267,10 @@ serves it on localhost only. Use `?live=PORT` to pick another port.
 
 | Workflow | When | What it does |
 | --- | --- | --- |
-| [`daily heist`](.github/workflows/daily.yml) | 06:00 UTC+7 every day, or manually | runs the night, commits the brief, the replay and `seen.json`, deploys the site; the run's databases are kept as an artifact |
+| [`daily heist`](.github/workflows/daily.yml) | 05:17 UTC+7 every day (GitHub may start it late), or manually | runs the night, commits the brief, the replay and `seen.json`, deploys the site; the run's databases are kept as an artifact |
 | [`ci`](.github/workflows/ci.yml) | every push to `main` | ruff and pytest; type-checks and builds the site |
 | [`pages`](.github/workflows/pages.yml) | pushes that touch `web/`, or when called | builds and deploys the site |
-| [`crew models`](.github/workflows/crew-models.yml) | 19:00 UTC+7 every day, or manually | makes missing concept art and standees on the free GPU quota |
+| [`crew models`](.github/workflows/crew-models.yml) | manually | makes missing concept art and standees on the free GPU quota |
 
 ## Project layout
 
