@@ -118,7 +118,7 @@ domains = ["127.0.0.1"]
                     messaging=messaging, build_mcp_dir=str(BUILD_MCP), parallel=4)
 
 
-def run_scripted(s, scripts):
+def run_scripted(s, scripts, **kw):
     from heist.crew import CREW
 
     for m in CREW:  # members without a script just report back
@@ -128,7 +128,7 @@ def run_scripted(s, scripts):
     def make_provider(member):
         return AnthropicProvider(clients[member.id], AnthropicConfig(), clearance=Level.RESTRICTED)
 
-    brief = run_heist(s, "2026-11-29", make_provider=make_provider)
+    brief = run_heist(s, "2026-11-29", make_provider=make_provider, **kw)
     # every scripted turn was used: no member stopped early, errored or was woken up for nothing
     assert {k: c.responses for k, c in clients.items()} == {k: [] for k in clients}
     return brief, clients
@@ -232,3 +232,20 @@ def test_a_night_without_messaging_still_drafts_and_audits(tmp_path, site):
     assert brief.items == [] and brief.audit.status == "flagged" and brief.title == "Đêm yên ắng"
     assert brief.audit.findings[0].problem == "unsupported claim"
     assert not any("comms" in t["name"] for t in clients["kitsu"].requests[0]["tools"])
+
+
+def test_ignore_seen_reports_again_but_keeps_the_memory(tmp_path, site):
+    s = settings(tmp_path, site, messaging=False)
+    old = {"https://elsewhere.example/old": "2026-11-20", f"{site}/news/m9": "2026-11-20"}
+    seen = tmp_path / "data" / "seen.json"
+    seen.parent.mkdir()
+    seen.write_text(json.dumps({"seeded_targets": ["idx"], "urls": old}))
+    m9, scripts = scout_and_fence(site)
+    scripts["vega"] = [resp("tool_use", tool_use(1, "publish_brief", {
+                           "title": "M-9", "tldr": ["M-9"], "entries": [entry(m9, "Context 2M.")]})),
+                       done("draft v1")]
+    s.max_drafts = 1
+    brief, _ = run_scripted(s, scripts, ignore_seen=True)
+    assert [i.url for i in brief.items] == [f"{site}/news/m9"]  # reported again
+    after = json.loads(seen.read_text())
+    assert old.items() <= after["urls"].items() and after["seeded_targets"] == ["idx"]

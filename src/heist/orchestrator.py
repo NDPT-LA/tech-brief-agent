@@ -403,9 +403,6 @@ def run_heist(s: Settings, day: str | None = None, ignore_seen: bool = False,
     if on_start:
         on_start(run_dir, day)
     run_key = auth.create_run_key(run_dir)  # crew tokens are derived from it; deleted when the run ends
-    if ignore_seen:
-        store.seen.urls.clear()
-        store.seen.targets.clear()
     targets = load_targets(s.targets)
     scouts = [m for m in CREW if m.role == "scout"]
     fence = next(m for m in CREW if m.role == "fence")
