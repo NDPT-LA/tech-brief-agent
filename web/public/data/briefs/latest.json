@@ -1,6 +1,6 @@
 {
- "date": "2026-12-03",
- "generated_at": "2026-12-02T17:31:34+00:00",
+ "date": "2026-12-04",
+ "generated_at": "2026-12-03T21:35:47+00:00",
  "language": "vi",
  "title": "Đêm yên ắng",
  "tldr": [
@@ -10,7 +10,7 @@
  "fixer_note": "Hôm nay tàu vắng. Mai quay lại.",
  "stats": {
   "targets": 85,
-  "cased": 161,
+  "cased": 148,
   "stashed": 0,
   "cleared": 0,
   "dropped": 0,
@@ -18,7 +18,7 @@
   "rounds": 1,
   "messages": 0,
   "drafts": 0,
-  "tokens": 207006
+  "tokens": 136132
  },
  "audit": {
   "status": "unaudited",
