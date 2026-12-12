@@ -1,5 +1,10 @@
 [
  {
+  "date": "2026-12-12",
+  "title": "OpenAI ra mắt GPT-6.3 Astra, AWS mở Claude Managed Agents cho Bedrock",
+  "count": 11
+ },
+ {
   "date": "2026-12-11",
   "title": "Bedrock AgentCore Continuous Insights, Lỗ Hổng orjson, và Tăng Tốc Phần Cứng Vera Rubin",
   "count": 8
