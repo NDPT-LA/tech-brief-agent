@@ -1,5 +1,10 @@
 [
  {
+  "date": "2026-12-19",
+  "title": "PyTorch 2.16 loại bỏ TorchScript, Anthropic giới thiệu Rattle và OpenAI tung GPT-Live-1.2",
+  "count": 12
+ },
+ {
   "date": "2026-12-17",
   "title": "Gemini Live Duplex 1 dẫn đầu hội thoại đa phương thức; Hugging Face tăng tốc Tokenizers gấp 50 lần",
   "count": 12
