@@ -1,5 +1,10 @@
 [
  {
+  "date": "2026-12-20",
+  "title": "Anthropic siết giới hạn pretraining Opus; Làn sóng tối ưu hạ tầng và Agent bùng nổ",
+  "count": 12
+ },
+ {
   "date": "2026-12-19",
   "title": "PyTorch 2.16 loại bỏ TorchScript, Anthropic giới thiệu Rattle và OpenAI tung GPT-Live-1.2",
   "count": 12
