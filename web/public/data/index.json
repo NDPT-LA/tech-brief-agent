@@ -1,5 +1,10 @@
 [
  {
+  "date": "2026-12-26",
+  "title": "vLLM v0.36.0 bứt phá với FlashAttention 4, báo cáo kỹ thuật Ling MoE và các nghiên cứu an ninh AI mới",
+  "count": 11
+ },
+ {
   "date": "2026-12-25",
   "title": "Khủng Hoảng Giám Sát Agent Tại Các Lab Lớn Và Bước Tiến Rust Trên GPU",
   "count": 12
