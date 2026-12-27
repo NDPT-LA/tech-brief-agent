@@ -1,5 +1,10 @@
 [
  {
+  "date": "2026-12-27",
+  "title": "The 2KB Token nén KV Cache 72×, Ultralytics hỗ trợ TensorRT 11 trên JetPack 7",
+  "count": 12
+ },
+ {
   "date": "2026-12-26",
   "title": "vLLM v0.36.0 bứt phá với FlashAttention 4, báo cáo kỹ thuật Ling MoE và các nghiên cứu an ninh AI mới",
   "count": 11
