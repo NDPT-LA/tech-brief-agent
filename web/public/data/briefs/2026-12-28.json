@@ -1,0 +1,119 @@
+{
+ "date": "2026-12-28",
+ "generated_at": "2026-12-28T02:25:49+00:00",
+ "language": "vi",
+ "title": "Google DeepMind siết bảo mật mật mã cho Gemini; Đột phá phân tích JSON trên GPU",
+ "tldr": [
+  "Google DeepMind triển khai rào chắn ngăn ngừa Gemini bị lợi dụng để giải mã hoặc làm suy yếu các thuật toán mật mã phổ biến.",
+  "Thuật toán 'JSON Huang' mang khả năng phân tích cú pháp JSON song song lên GPU bằng Rust, hướng tới vượt qua simdjson.",
+  "Ultralytics v8.4.263 tăng tốc pipeline tracking trên GPU Blackwell và hỗ trợ chip AI chuyên dụng Hailo-10H.",
+  "NVIDIA đưa mô hình Nemotron-Labs-Dory2.0-4B lên top thịnh hành Hugging Face.",
+  "CrewAI v1.15.56 bổ sung cấu hình riêng lẻ cho từng LLM và vá các lỗi bảo mật khi cào web."
+ ],
+ "items": [
+  {
+   "loot_id": "7ae5d5093d",
+   "headline": "Google DeepMind siết chặt bảo vệ chống phá mã cho các mô hình Gemini",
+   "summary": "Google DeepMind cập nhật Chính sách sử dụng bị cấm và triển khai các rào chắn chuyên dụng trên các mô hình Gemini mới nhất (như Carbon và Neon) nhằm ngăn chặn hành vi lợi dụng AI để giải mã hoặc làm suy yếu các thuật toán mật mã phổ biến. Động thái này diễn ra sau khuyến nghị từ NSA, CISA và ONCD về việc thúc đẩy chuyển dịch sang mật mã hậu lượng tử (post-quantum). Hãng khẳng định vẫn tiếp tục duy trì hỗ trợ cho việc nghiên cứu học thuật, kiểm chứng toán học (như AlphaProof với Signal) và chuyển đổi mã nguồn sang hậu lượng tử.",
+   "why_it_matters": "Các kỹ sư và chuyên gia an toàn thông tin cần nắm rõ giới hạn mới của Gemini để tránh các lệnh từ chối khi thực hiện kiểm thử phòng thủ hợp thức.",
+   "topic": "Safety",
+   "url": "https://deepmind.google/blog/dedicated-cryptanalysis-safeguards-for-gemini/",
+   "source": "Google DeepMind",
+   "target": "deepmind",
+   "crew": "kitsu",
+   "tier": "official",
+   "published": "2026-12-27T14:50:31+00:00",
+   "score": 4
+  },
+  {
+   "loot_id": "d11432a4c5",
+   "headline": "Ultralytics v8.4.263 tối ưu hóa pipeline tracking và mở rộng hỗ trợ phần cứng",
+   "summary": "Bản cập nhật Ultralytics v8.4.263 tối ưu hiệu năng cho UltralyticsTracker trong khi vẫn giữ vững điểm số HOTA và IDF1 cao nhất trên 6 benchmark theo dõi vật thể. Trên GPU RTX PRO 6000 Blackwell, độ trễ end-to-end giảm từ 8.900 ms xuống 8.693 ms mỗi khung hình, đồng thời UltralyticsTracker dẫn đầu về tốc độ trên benchmark MOT20. Bản phát hành cũng hỗ trợ chip Hailo-10H qua API InferModel và sửa lỗi gradient mặt nạ phân đoạn trên Mac M1/M2.",
+   "why_it_matters": "Giúp tăng tốc đáng kể các pipeline tracking và suy luận thị giác máy tính thời gian thực, đồng thời mở rộng khả năng triển khai lên các phần cứng AI biên mới.",
+   "topic": "Vision",
+   "url": "https://github.com/ultralytics/ultralytics/releases/tag/v8.4.263",
+   "source": "Ultralytics",
+   "target": "ultralytics",
+   "crew": "lens",
+   "tier": "official",
+   "published": "2026-12-27T14:51:30+00:00",
+   "score": 4
+  },
+  {
+   "loot_id": "fe36ca785f",
+   "headline": "Thuật toán JSON Huang: Phân tích cú pháp JSON song song hoàn toàn trên GPU",
+   "summary": "Bài viết kỹ thuật công bố phần 1 của thuật toán JSON Huang, cho phép phân tích cú pháp JSON hoàn toàn trên GPU theo kiến trúc SIMT thông qua các phép toán song song (prefix scans, monoids) bằng thư viện Rust 'pleasant'. Thuật toán chia quá trình chuyển đổi byte thành mảng dẹt (tape) qua 6 bước để giải quyết thách thức phụ thuộc tuần tự trong việc xác định chuỗi và cấu trúc phân cấp. Dự án đặt mục tiêu vượt trội hơn bộ parser CPU hàng đầu simdjson cả về throughput lẫn hiệu quả năng lượng.",
+   "why_it_matters": "Mở ra tiềm năng đưa toàn bộ pipeline tiền xử lý và nạp dữ liệu JSON lên GPU, hạn chế tắc nghẽn I/O giữa host và thiết bị trong các hệ thống RAG và huấn luyện mô hình quy mô lớn.",
+   "topic": "Infra",
+   "url": "http://chunkofcoal.com/posts/gpu-json/",
+   "source": "Hacker News",
+   "target": "hn",
+   "crew": "riot",
+   "tier": "community",
+   "published": "2026-12-27T16:51:00+00:00",
+   "score": 4
+  },
+  {
+   "loot_id": "a7fc8d1922",
+   "headline": "NVIDIA phát hành mô hình Nemotron-Labs-Dory2.0-4B-BF16 trên Hugging Face",
+   "summary": "NVIDIA Nemotron Labs vừa phát hành mô hình Nemotron-Labs-Dory2.0-4B-BF16 trên Hugging Face và nhanh chóng lọt vào top xu hướng với hàng nghìn lượt tải. Mô hình sở hữu quy mô 4 tỷ tham số với định dạng bfloat16, sử dụng safetensors và tương thích trực tiếp với thư viện Transformers của Hugging Face.",
+   "why_it_matters": "Bổ sung thêm lựa chọn mô hình cỡ nhỏ (4B) từ NVIDIA, phù hợp cho việc nghiên cứu, tinh chỉnh (fine-tuning) và triển khai trên các thiết bị tài nguyên giới hạn.",
+   "topic": "LLM",
+   "url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16",
+   "source": "HF trending models",
+   "target": "hf-trending",
+   "crew": "riot",
+   "tier": "community",
+   "published": null,
+   "score": 4
+  },
+  {
+   "loot_id": "c131aa7ec7",
+   "headline": "Armin Ronacher và Simon Willison bàn về kỹ thuật Agentic và tương lai mã nguồn mở",
+   "summary": "Bài tổng kết cuối năm của Armin Ronacher, được Simon Willison phân tích, bàn sâu về hiện trạng của kỹ thuật agentic (agentic engineering) và sự chuyển dịch cách thức phát triển phần mềm. Tác giả bày tỏ lo ngại khi nhiều kỹ sư giàu kinh nghiệm đứng ngoài làn sóng mới này, đồng thời nhấn mạnh nhu cầu tái định hình mã nguồn mở khi các mô hình đóng đang nắm giữ phần lớn lợi thế thương mại.",
+   "why_it_matters": "Gợi mở góc nhìn chiến lược quan trọng cho kỹ sư AI trong việc thiết kế hệ thống agent và cân bằng giữa việc phụ thuộc vào nền tảng đóng với hệ sinh thái nguồn mở.",
+   "topic": "Agents",
+   "url": "https://simonwillison.net/2026/Dec/27/endings-and-beginnings/",
+   "source": "Simon Willison",
+   "target": "simonw",
+   "crew": "riot",
+   "tier": "community",
+   "published": "2026-12-27T11:54:04+00:00",
+   "score": 4
+  },
+  {
+   "loot_id": "d6b64eee9f",
+   "headline": "CrewAI v1.15.56 nâng cấp cấu hình đa LLM và vá lỗ hổng bảo mật",
+   "summary": "CrewAI phát hành phiên bản 1.15.56, cho phép gắn ghi chú và thiết lập cấu hình riêng cho từng mô hình trong đối tượng LLM. Bản cập nhật cũng tập trung vào an toàn hệ thống khi gia cố hàm create_model_from_schema trước các schema độc hại và vá lỗi SeleniumScrapingTool gửi cookie vượt ngoài phạm vi domain cho phép.",
+   "why_it_matters": "Tăng tính linh hoạt khi phối hợp nhiều LLM trong kiến trúc multi-agent, đồng thời bảo vệ dữ liệu nhạy cảm khỏi rò rỉ khi agent thu thập dữ liệu web.",
+   "topic": "Tooling",
+   "url": "https://github.com/crewAIInc/crewAI/releases/tag/1.15.56",
+   "source": "CrewAI",
+   "target": "crewai",
+   "crew": "ghost",
+   "tier": "official",
+   "published": "2026-12-27T21:56:28+00:00",
+   "score": 3
+  }
+ ],
+ "fixer_note": "Đêm tàn trên lưới điện ngầm, bản tin đã chốt và mã nguồn đã vào vị trí; giữ vững kết nối và cảnh giác cao độ.",
+ "stats": {
+  "targets": 85,
+  "cased": 42,
+  "stashed": 6,
+  "cleared": 6,
+  "dropped": 2,
+  "cost_usd": 0.0,
+  "rounds": 2,
+  "messages": 4,
+  "drafts": 2,
+  "tokens": 203497
+ },
+ "audit": {
+  "status": "approved",
+  "version": 2,
+  "note": "",
+  "findings": []
+ },
+ "sample": false
+}

@@ -1,5 +1,10 @@
 [
  {
+  "date": "2026-12-28",
+  "title": "Google DeepMind siết bảo mật mật mã cho Gemini; Đột phá phân tích JSON trên GPU",
+  "count": 6
+ },
+ {
   "date": "2026-12-27",
   "title": "The 2KB Token nén KV Cache 72×, Ultralytics hỗ trợ TensorRT 11 trên JetPack 7",
   "count": 12
