@@ -1,5 +1,10 @@
 [
  {
+  "date": "2026-12-31",
+  "title": "Bản Tin AI: PyTorch Tăng Tốc AMD MI350X, FBI Điều Tra Rò Rỉ Gemini & Xu Hướng Agent Mới",
+  "count": 10
+ },
+ {
   "date": "2026-12-30",
   "title": "Gemini Helium giảm 40% token, TRL Tree Attention bứt tốc cho AsyncGRPO và bão ngầm #DeClaude",
   "count": 12
